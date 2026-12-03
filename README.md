@@ -8,9 +8,9 @@ It comes in three editions:
 |---|---|---|
 | Normal | none | The friendly one. Compliments included. |
 | Roast | `--roast` | The same numbers with the compliments removed. Dry, personal, 13 or so slides. |
-| I hate myself | `--hate` | The harshest. Every slide roasts, with extra slides for your longest streak, your longest session and your worst day. |
+| I hate myself | `--hate` | Not a roast but a document: Claude files your annual performance review, in the first person. Star ratings per category with the evidence, an incident log, an overall score, and a performance improvement plan. |
 
-An unofficial fan project, not affiliated with Anthropic or Spotify. Based on [claude-wrapped by Nate Herk](https://github.com/nateherkai/claude-wrapped); this fork adds the hall of shame and the two roast editions.
+An unofficial fan project, not affiliated with Anthropic or Spotify. Based on [claude-wrapped by Nate Herk](https://github.com/nateherkai/claude-wrapped); this version adds the hall of shame, the roast edition and the performance review.
 
 ## What you'll get
 

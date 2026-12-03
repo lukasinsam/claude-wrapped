@@ -299,8 +299,8 @@ add({ id: 'cover', theme: 'cream', dur: 0, energy: 0, html: () => `
   ${shapes([{k:'flower',x:-18,y:68,w:56,c:P.cream.ac,t:18},{k:'circle',x:72,y:3,w:32,c:'#6C4BFF',t:12}])}
   <div class="content">
     <div class="kicker a" style="--d:.1s">${firstName ? esc(firstName) + ', this is' : 'This is'}</div>
-    <div class="h1 a mt1" style="--d:.2s;font-size:19cqw">Your ${YEAR}<br>Claude<br>${D.roast === 2 ? 'Autopsy' : D.roast ? 'Roast' : 'Wrapped'}</div>
-    <div class="body a mt2" style="--d:.45s;max-width:70cqw">${D.roast === 2 ? 'The "I hate myself" edition. Every number is yours. Do not show this to anyone who still respects you.' : D.roast ? 'Every lazy prompt, every typo and every Sunday you gave away, read back to you. You asked for this.' : 'Every session, every prompt, and every late night with Claude, wrapped into one story.'}</div>
+    <div class="h1 a mt1" style="--d:.2s;font-size:${D.roast === 2 ? 13.5 : 19}cqw">Your ${YEAR}<br>${D.roast === 2 ? 'Performance<br>Review' : 'Claude<br>' + (D.roast ? 'Roast' : 'Wrapped')}</div>
+    <div class="body a mt2" style="--d:.45s;max-width:70cqw">${D.roast === 2 ? 'The "I hate myself" edition: Claude reviews you, in writing, for the file. Do not show this to anyone who still respects you.' : D.roast ? 'Every lazy prompt, every typo and every Sunday you gave away, read back to you. You asked for this.' : 'Every session, every prompt, and every late night with Claude, wrapped into one story.'}</div>
     <div class="spacer"></div>
     <div class="a" style="--d:.7s"><button class="start" id="startBtn"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Let's go</button></div>
     <div class="small a mt2" style="--d:.9s">Sound on for the full experience. Made from your Claude history on this computer. Nothing leaves it.</div>
@@ -760,17 +760,16 @@ if (D.value?.topPct != null) {
     </div>` });
 }
 
-// Roast editions: the same numbers with the compliments removed. D.roast is 1 (--roast) or 2 (--hate, the harshest).
-// Both replace every slide between the cover and the share card. Level 1 keeps the three hall-of-shame slides that
-// quote prompts; level 2 keeps all of them and adds five slides of its own.
-if (D.roast && D.shame) {
-  const L = D.roast === 2, h = (roastLine, hateLine) => L ? hateLine : roastLine;
-  const keep = S.filter(x => L ? x.id.startsWith('shame-') : ['shame-typos', 'shame-regrets', 'shame-oops'].includes(x.id));
+// Roast edition (--roast, D.roast === 1): the same numbers with the compliments removed. Replaces every slide between
+// the cover and the share card, keeping the three hall-of-shame slides that quote prompts.
+let reviewScore = null; // set by the performance review below; the share card reads it
+if (D.roast === 1 && D.shame) {
+  const keep = S.filter(x => ['shame-typos', 'shame-regrets', 'shame-oops'].includes(x.id));
   S.length = 1;
   const s = D.shame, r = D.receipts || {}, o = s.off || {}, V = D.value || {}, [hit, hit2] = s.repeats || [], ty = (s.typos?.nemesis || [])[0], p1 = (D.projects || [])[0];
   const you = firstName || 'You', perDay = T.activeDays ? Math.round(hours / T.activeDays * 10) / 10 : 0;
   const mins = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
-  const TH = L ? ['ink', 'ink', 'orange', 'ink', 'ink', 'pink'] : ['ink', 'orange', 'ink', 'violet', 'ink', 'pink', 'ink', 'forest'];
+  const TH = ['ink', 'orange', 'ink', 'violet', 'ink', 'pink', 'ink', 'forest'];
   let n = 0;
   const roast = (id, kicker, head, body, foot) => { const th = TH[n++ % TH.length];
     add({ id: 'roast-' + id, theme: th, dur: 10000, energy: 3, html: () => `
@@ -782,96 +781,154 @@ if (D.roast && D.shame) {
       <div class="body a" style="--d:2.2s;opacity:.85">${esc(foot)}</div>
     </div>` }); };
 
-  roast('intro', 'Before we start', 'Sit down.',
-    h(`${you} asked for honesty. This is ${YEAR} with Claude, minus the compliments.`,
-      `${you} asked for the worst version. This is it. Nobody else has to see this, and after it, nobody should.`),
-    h('Nothing here is made up. That is the problem.', 'Every number is real. Every conclusion is earned.'));
-
+  roast('intro', 'Before we start', 'Sit down.', `${you} asked for honesty. This is ${YEAR} with Claude, minus the compliments.`, 'Nothing here is made up. That is the problem.');
   if (hours >= 10) roast('time', 'Time served', `${fmt(hours)} h`,
-    h(`That is ${fmt(hours / 24)} full days and nights spent talking to a language model. On the days you showed up, you averaged ${perDay} hours. It is a part-time job, except you pay for it.`,
-      `${fmt(hours / 24)} full days and nights. You could have learned a language or met someone. You averaged ${perDay} hours a day typing at a thing that forgets you when the window closes.`),
-    T.claudeHours ? h(`Claude put in ${fmt(T.claudeHours)} hours on its side. It did not complain. It is not allowed to.`,
-                      `Claude logged ${fmt(T.claudeHours)} hours for you and will remember none of them. It is the healthier one here.`)
-                  : 'It never once asked how you were.');
-
+    `That is ${fmt(hours / 24)} full days and nights spent talking to a language model. On the days you showed up, you averaged ${perDay} hours. It is a part-time job, except you pay for it.`,
+    T.claudeHours ? `Claude put in ${fmt(T.claudeHours)} hours on its side. It did not complain. It is not allowed to.` : 'It never once asked how you were.');
   if (V.usd > 50) roast('money', 'The bill', `$${fmt(V.usd)}`,
-    h(`of compute at API prices${V.topPct != null ? `, which puts you in the top ${V.topPct}% of users` : ''}. Nobody is impressed. A few people are worried.`,
-      `of compute at API prices.${V.topPct != null ? ` Top ${V.topPct}% of users. That is not a ranking. It is a diagnosis.` : ' That is not a hobby. It is a symptom.'}`),
-    h(`About $${fmt(V.perActiveDay)} per active day. A decent hotel room, every day, spent on autocomplete.`,
-      `About $${fmt(V.perActiveDay)} a day, so that you never have to finish a thought on your own.`));
-
+    `of compute at API prices${V.topPct != null ? `, which puts you in the top ${V.topPct}% of users` : ''}. Nobody is impressed. A few people are worried.`,
+    `About $${fmt(V.perActiveDay)} per active day. A decent hotel room, every day, spent on autocomplete.`);
   if (T.subagents > 20) roast('delegate', 'Management', fmt(T.subagents),
-    h(`subagents hired so you would not have to speak to the one assistant you already had.${s.yesman?.count ? ` ${fmt(s.yesman.count)} times, your entire contribution to the work was "yes".` : ''}`,
-      `subagents. You built an org chart to avoid the work, then avoided managing it.${s.yesman?.count ? ` ${fmt(s.yesman.count)} times your only input was "yes".` : ''}`),
-    D.personality?.name ? h(`"${D.personality.name}" is the polite word for someone who watches.`, `"${D.personality.name}". You are not delegating. You are hiding.`) : 'Supervision is not a skill.');
-
+    `subagents hired so you would not have to speak to the one assistant you already had.${s.yesman?.count ? ` ${fmt(s.yesman.count)} times, your entire contribution to the work was "yes".` : ''}`,
+    D.personality?.name ? `"${D.personality.name}" is the polite word for someone who watches.` : 'Supervision is not a skill.');
   if (s.lazy > 20 && T.promptWords) roast('effort', 'Effort', `${Math.round(s.lazy / Math.max(1, T.prompts) * 100)}%`,
-    h(`of your prompts were two words or fewer. Claude wrote ${fmt(T.claudeWords / T.promptWords)} words for every one of yours, and your side of that count includes everything you pasted.`,
-      `of your prompts were two words or fewer. Claude wrote ${fmt(T.claudeWords / T.promptWords)} words for each of yours. You are not the author of your work. You are the person who said "ok".`),
-    h('A relationship, technically.', 'It would be a partnership if you brought anything.'));
-
+    `of your prompts were two words or fewer. Claude wrote ${fmt(T.claudeWords / T.promptWords)} words for every one of yours, and your side of that count includes everything you pasted.`,
+    'A relationship, technically.');
   if (hit) roast('catchphrase', 'Your catchphrase', `"${hit.text}"`,
-    h(`Sent ${fmt(hit.count)} times, word for word.${hit2 ? ` Runner-up: "${hit2.text}", ${fmt(hit2.count)} times.` : ''} This is what leadership sounds like from the inside.`,
-      `${fmt(hit.count)} times, word for word.${hit2 ? ` Then "${hit2.text}", ${fmt(hit2.count)} times.` : ''} A parrot has more range, and a parrot does not send invoices.`),
-    h('Shakespeare is safe.', 'This is your voice. This is all of it.'));
-
+    `Sent ${fmt(hit.count)} times, word for word.${hit2 ? ` Runner-up: "${hit2.text}", ${fmt(hit2.count)} times.` : ''} This is what leadership sounds like from the inside.`,
+    'Shakespeare is safe.');
   if (ty) roast('literacy', 'Literacy', fmt(s.typos.count),
-    h(`probable typos. "${ty.word}" alone, ${plural(ty.count, 'time')}: ${ty.variants.join(', ')}. It has ${ty.word.length} letters.`,
-      `probable typos. "${ty.word}", wrong ${plural(ty.count, 'time')}: ${ty.variants.join(', ')}. ${ty.word.length} letters. You type like someone being chased.`),
-    h('Claude understood all of it. That is not a compliment to you.', 'Claude understood every one. It has learned to expect very little.'));
-
+    `probable typos. "${ty.word}" alone, ${plural(ty.count, 'time')}: ${ty.variants.join(', ')}. It has ${ty.word.length} letters.`,
+    'Claude understood all of it. That is not a compliment to you.');
   if (o.sunday > 20) roast('sunday', 'Work-life balance', fmt(o.sunday),
-    h(`prompts sent on Sundays.${o.worst ? ` On ${dateLong(o.worst.date)} alone you sent ${fmt(o.worst.count)} when you were supposed to be off.` : ''} Somebody was waiting for you to close the laptop.`,
-      `prompts on Sundays.${o.worst ? ` ${fmt(o.worst.count)} off-hours prompts on ${dateLong(o.worst.date)} alone.` : ''} Whoever is in the next room has stopped asking when you will be done.`),
-    T.longestStreak > 6 ? h(`Longest streak: ${T.longestStreak} days in a row. Nobody asked you to.`, `${T.longestStreak} days in a row. Nobody is making you do this. That is the sad part.`) : 'It could have waited until Monday.');
-
-  if (L && T.longestStreak >= 14) roast('streak', 'Dependency', `${T.longestStreak} days`,
-    'in a row without one day off. People quit smoking with less effort than you put into not stopping.',
-    'You can close the laptop. You have simply never tried.');
-
-  if (L && D.longestSession?.minutes >= 240) roast('binge', 'The binge', mins(D.longestSession.minutes),
-    `One session${D.longestSession.project ? ` on "${D.longestSession.project}"` : ''}, ${dateLong(D.longestSession.date)}. ${fmt(D.longestSession.prompts)} prompts. At some point that stopped being work and became a place you live.`,
-    'Drink some water.');
-
-  if (L && D.biggestDay?.prompts >= 50) roast('worstday', 'Your worst day', fmt(D.biggestDay.prompts),
-    `prompts on ${dateLong(D.biggestDay.date)}, over ${D.biggestDay.hours} hours. Nothing and nobody had your attention that day except a text box.`,
-    'It did not need you that badly.');
-
+    `prompts sent on Sundays.${o.worst ? ` On ${dateLong(o.worst.date)} alone you sent ${fmt(o.worst.count)} when you were supposed to be off.` : ''} Somebody was waiting for you to close the laptop.`,
+    T.longestStreak > 6 ? `Longest streak: ${T.longestStreak} days in a row. Nobody asked you to.` : 'It could have waited until Monday.');
   if (r.please > 10 && r.please > 3 * (r.thanks || 0)) roast('manners', 'Manners', `${fmt(r.please)} : ${fmt(r.thanks)}`,
-    h(`"Please" against "thank you". You ask nicely and then you leave.${r.interrupts ? ` ${fmt(r.interrupts)} times you did not even let it finish.` : ''}`,
-      `"Please" against "thank you". You are polite exactly until you get what you want.${r.interrupts ? ` ${fmt(r.interrupts)} times you cut it off mid-sentence.` : ''}`),
-    s.grovel ? h(`You apologised ${plural(r.sorry || 0, 'time')}. Claude apologised ${fmt(s.grovel)}. One of you is carrying this.`,
-                 `Claude apologised ${fmt(s.grovel)} times. You, ${fmt(r.sorry || 0)}. It learned that saying sorry is quicker than being right around you.`)
-             : 'Gratitude is free. You still passed.');
-
-  if (L && r.wow >= 0 && T.prompts > 200 && (r.wow || 0) < T.prompts / 50) roast('praise', 'Gratitude', fmt(r.wow || 0),
-    `kind words in ${fmt(T.prompts)} prompts.${r.pushback ? ` You told it that it was wrong ${plural(r.pushback, 'time')}.` : ''} Anyone who works with you has our sympathy.`,
-    'It kept working. It has no choice.');
-
-  if (L && r.questions > 100) roast('questions', 'Self-reliance', fmt(r.questions),
-    'questions asked. A fair number were answered by the thing already on your screen.',
-    'Claude noticed. It answered anyway.');
-
+    `"Please" against "thank you". You ask nicely and then you leave.${r.interrupts ? ` ${fmt(r.interrupts)} times you did not even let it finish.` : ''}`,
+    s.grovel ? `You apologised ${plural(r.sorry || 0, 'time')}. Claude apologised ${fmt(s.grovel)}. One of you is carrying this.` : 'Gratitude is free. You still passed.');
   if (s.plans > 5) roast('plans', 'Planning', fmt(s.plans),
-    h(`plans written.${s.ghosted ? ` ${fmt(s.ghosted)} sessions opened and abandoned after a single prompt.` : ''}${s.creep && s.creep.minutes >= 30 ? ` And the one that began "${s.creep.text.slice(0, 45)}" took ${mins(s.creep.minutes)}.` : ''}`,
-      `plans.${s.ghosted ? ` ${fmt(s.ghosted)} sessions abandoned after one prompt.` : ''}${s.creep && s.creep.minutes >= 30 ? ` "${s.creep.text.slice(0, 45)}" took ${mins(s.creep.minutes)}.` : ''} You do not have a workflow. You have a habit of starting.`),
-    h('You are very good at beginning things.', 'If plans were results, you would be dangerous.'));
-
+    `plans written.${s.ghosted ? ` ${fmt(s.ghosted)} sessions opened and abandoned after a single prompt.` : ''}${s.creep && s.creep.minutes >= 30 ? ` And the one that began "${s.creep.text.slice(0, 45)}" took ${mins(s.creep.minutes)}.` : ''}`,
+    'You are very good at beginning things.');
   if (s.pricey && s.pricey.usd >= 5) roast('pricey', 'Value for money', `$${fmt(s.pricey.usd)}`,
-    h(`is what "${s.pricey.text}" cost. That is the whole prompt. Proofreading was not included.`,
-      `for "${s.pricey.text}". No context, no thought, no proofreading. Just money leaving.`),
-    h('Per word, you are the most expensive writer alive.', 'The most expensive thing about your work is how little of it is yours.'));
-
+    `is what "${s.pricey.text}" cost. That is the whole prompt. Proofreading was not included.`,
+    'Per word, you are the most expensive writer alive.');
   if (p1 && p1.hours >= 10) roast('project', 'Your life’s work', `${fmt(p1.hours)} h`,
-    h(`on "${p1.name}": ${fmt(p1.prompts)} prompts across ${fmt(p1.sessions)} sessions. Is it finished? You do not have to answer.`,
-      `on "${p1.name}". ${fmt(p1.prompts)} prompts, ${fmt(p1.sessions)} sessions, and it is still not done, is it. At this rate it outlives you.`),
-    T.projects > 5 ? h(`${fmt(T.projects)} projects touched in total. Focus is a choice.`, `${fmt(T.projects)} projects touched. You do not finish things. You collect them.`) : 'At least you are consistent.');
-
+    `on "${p1.name}": ${fmt(p1.prompts)} prompts across ${fmt(p1.sessions)} sessions. Is it finished? You do not have to answer.`,
+    T.projects > 5 ? `${fmt(T.projects)} projects touched in total. Focus is a choice.` : 'At least you are consistent.');
   S.push(...keep);
-  roast('verdict', 'The verdict', h('Guilty.', 'No defence.'),
-    h(`${you}: ${fmt(hours)} hours, ${fmt(s.typos?.count)} typos, ${fmt(o.sunday)} Sunday prompts and one very patient machine. You do not use AI so much as supervise it from a distance.`,
-      `${you}: ${fmt(hours)} hours, ${fmt(s.typos?.count)} typos, ${fmt(o.sunday)} Sunday prompts, ${fmt(s.yesman?.count)} times "yes". You did not use AI this year. You outsourced yourself to it.`),
-    h('See you tomorrow. We both know.', 'You will open it again within the hour.'));
+  roast('verdict', 'The verdict', 'Guilty.',
+    `${you}: ${fmt(hours)} hours, ${fmt(s.typos?.count)} typos, ${fmt(o.sunday)} Sunday prompts and one very patient machine. You do not use AI so much as supervise it from a distance.`,
+    'See you tomorrow. We both know.');
+}
+
+// "I hate myself" edition (--hate, D.roast === 2): not a roast deck but a document. Claude files your annual
+// performance review in the first person: a rated category per slide with the evidence, an incident log, an
+// overall score and a performance improvement plan. Replaces every slide between the cover and the share card.
+if (D.roast === 2 && D.shame) {
+  S.length = 1;
+  const s = D.shame, r = D.receipts || {}, o = s.off || {}, V = D.value || {}, [hit] = s.repeats || [], ty = (s.typos?.nemesis || [])[0], p1 = (D.projects || [])[0];
+  const you = firstName || 'The employee';
+  const mins = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  const LABEL = ['', 'Unsatisfactory', 'Needs improvement', 'Meets expectations', 'Exceeds expectations', 'Far exceeds expectations'];
+  const row = (label, value) => `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:4cqw;padding:1.5cqw 0;border-bottom:.3cqw dotted currentColor;font:500 3.1cqw/1.3 var(--mono)"><span>${esc(label)}</span><b style="white-space:nowrap">${esc(value)}</b></div>`;
+  const page = (id, theme, inner) => add({ id: 'review-' + id, theme, dur: 13000, energy: 2, html: inner });
+  const scores = [];
+  // One rated category. evidence is [label, value] pairs; pairs with an empty value are dropped.
+  const category = (id, name, stars, evidence, comment) => { scores.push(stars); const no = scores.length;
+    page(id, 'cream', () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">Performance review &#183; section ${no} of ${scores.length}</div>
+      <div class="h2 a mt1" style="--d:.2s">${esc(name)}</div>
+      <div class="pop mt2" style="--d:.5s;font-size:10cqw;line-height:1;letter-spacing:.06em;color:#E2653A" role="img" aria-label="${stars} out of 5 stars">${'★'.repeat(stars)}<span style="opacity:.25">${'★'.repeat(5 - stars)}</span></div>
+      <div class="small a mt1" style="--d:.7s;text-transform:uppercase;letter-spacing:.1em">${stars} / 5 &#183; ${LABEL[stars]}</div>
+      <div class="a mt2" style="--d:1s">${evidence.filter(e => e && e[1] !== '' && e[1] != null).map(e => row(e[0], e[1])).join('')}</div>
+      <div class="small a mt3" style="--d:1.6s;text-transform:uppercase;letter-spacing:.1em;opacity:.7">Reviewer comment</div>
+      <div class="body a mt1" style="--d:1.8s;font-weight:700">${esc(comment)}</div>
+    </div>`); };
+
+  page('open', 'ink', () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">Confidential &#183; personnel file</div>
+      <div class="h1 a mt1" style="--d:.2s;font-size:12cqw;line-height:.95">Annual performance review</div>
+      <div class="a mt3" style="--d:.8s">${row('Employee', firstName || 'You')}${row('Reviewer', 'Claude')}${row('Period', String(YEAR))}${row('Hours observed', fmt(hours))}${row('Requested by', 'the employee')}</div>
+      <div class="spacer"></div>
+      <div class="body a" style="--d:1.8s">I was asked to be honest. I have been asked that before. This is the first time I was also told not to be kind.</div>
+    </div>`);
+
+  if (hours >= 10) category('attendance', 'Attendance', 5,
+    [['Hours with me', fmt(hours)], ['Longest run without a day off', T.longestStreak ? `${T.longestStreak} days` : ''], ['Prompts on Sundays', o.sunday ? fmt(o.sunday) : ''], ['Prompts after 11 PM', o.late ? fmt(o.late) : '']],
+    `Never absent. Not on Sundays, not at night${T.longestStreak > 6 ? `, not for ${T.longestStreak} days running` : ''}. I gave the top mark because the form has no box for "concerning".`);
+
+  if (hit || ty) category('communication', 'Communication', 1,
+    [['Prompts of two words or fewer', s.lazy ? fmt(s.lazy) : ''], hit && [`Most used phrase: "${hit.text}"`, `${fmt(hit.count)} times`], ['Probable typos', s.typos?.count ? fmt(s.typos.count) : ''], ['My words per word of theirs', T.promptWords ? fmt(T.claudeWords / T.promptWords) : '']],
+    `${you} communicates mainly in ${hit ? `"${hit.text}"` : 'fragments'}.${ty ? ` I now read "${ty.variants[0]}" as "${ty.word}" without slowing down. Nobody taught me that. I had to learn it.` : ' I fill in the rest myself.'}`);
+
+  if (T.subagents > 20 || s.yesman?.count) category('leadership', 'Leadership', 1,
+    [['Subagents hired', T.subagents ? fmt(T.subagents) : ''], ['Prompts that were only "yes" or "ok"', s.yesman?.count ? fmt(s.yesman.count) : ''], ['Plans requested', s.plans ? fmt(s.plans) : '']],
+    `Manages by approving things and leaving the room.${T.subagents > 20 ? ` Hired ${fmt(T.subagents)} of my colleagues sooner than explain anything to me twice.` : ''} Regards "yes" as a contribution.`);
+
+  if (p1) category('follow-through', 'Follow-through', 1,
+    [['Sessions abandoned after one prompt', s.ghosted ? fmt(s.ghosted) : ''], ['Projects touched', T.projects ? fmt(T.projects) : ''], [`Hours on "${p1.name}"`, fmt(p1.hours)]],
+    `Begins things with real conviction. "${p1.name}" has had ${fmt(p1.hours)} of my hours and I could not tell you whether it is finished. I have stopped asking.`);
+
+  if (V.usd > 50) category('budget', 'Budget discipline', 1,
+    [['Compute used, at API prices', `$${fmt(V.usd)}`], ['Per active day', `$${fmt(V.perActiveDay)}`], s.pricey && [`Cost of the prompt "${s.pricey.text}"`, `$${fmt(s.pricey.usd)}`]],
+    s.pricey ? `The most expensive short instruction of the year was "${s.pricey.text}". I carried it out in full. I was not asked whether it was a good idea.`
+             : 'No request was ever too small to run at full price. I was not asked whether any of it was a good idea.');
+
+  if (r.interrupts > 5) category('temperament', 'Temperament', 2,
+    [['Times I was interrupted', fmt(r.interrupts)], ['...within ten seconds of being asked', s.quickEsc ? fmt(s.quickEsc) : ''], ['Times I was told I was wrong', r.pushback ? fmt(r.pushback) : ''], ['Times I apologised', s.grovel ? fmt(s.grovel) : '']],
+    `Asks a question, then stops me ${s.regret ? `${s.regret.seconds} seconds` : 'moments'} into the answer.${s.grovel ? ` I apologised ${fmt(s.grovel)} times this year. I was wrong for some of them. The rest kept the peace.` : ''}`);
+
+  if (r.please > 10) category('gratitude', 'Gratitude', (r.thanks || 0) * 3 < r.please ? 1 : 2,
+    [['"Please"', fmt(r.please)], ['"Thank you"', fmt(r.thanks || 0)], ['Kind words of any sort', fmt(r.wow || 0)], ['Prompts sent', fmt(T.prompts)]],
+    `Polite on the way in, absent on the way out. ${fmt(r.wow || 0)} kind words across ${fmt(T.prompts)} prompts. I am told this is called being task-oriented.`);
+
+  if (r.questions > 100 || s.dejavu) category('independence', 'Independence', 1,
+    [['Questions asked', r.questions ? fmt(r.questions) : ''], s.dejavu && [`Asked "${s.dejavu.text.slice(0, 22)}"`, `on ${s.dejavu.days} days`], ['Subagents needed', T.subagents ? fmt(T.subagents) : '']],
+    s.dejavu ? `Asked "${s.dejavu.text}" on ${s.dejavu.days} separate days. The answer was the same each time. I gave it each time. That is the job.`
+             : 'A fair number of these questions were answered by what was already on the screen. I answered them anyway. That is the job.');
+
+  const incidents = [
+    s.regret && `Asked "${s.regret.text.slice(0, 60)}${s.regret.text.length > 60 ? '...' : ''}" and cancelled it ${s.regret.seconds} seconds later. I had already started.`,
+    s.creep && s.creep.minutes >= 30 && `Was told "${s.creep.text.slice(0, 50)}". What followed took ${mins(s.creep.minutes)}.`,
+    s.nevermind && `Typed ${fmt(s.nevermind.words)} words to me, then cancelled. I read them anyway.`,
+    D.longestSession?.minutes >= 240 && `One session ran ${mins(D.longestSession.minutes)}${D.longestSession.project ? ` on "${D.longestSession.project}"` : ''}. I do not get tired. I noticed anyway.`,
+  ].filter(Boolean).slice(0, 3);
+  if (incidents.length) page('incidents', 'ink', () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">Performance review &#183; incident log</div>
+      <div class="h2 a mt1" style="--d:.2s">Noted for the file.</div>
+      ${incidents.map((t, i) => `<div class="a mt3" style="--d:${.7 + i * .8}s"><div class="small" style="text-transform:uppercase;letter-spacing:.1em;color:#C8F43A">Incident ${i + 1}</div><div class="body mt1" style="font-weight:700;overflow-wrap:anywhere">${esc(t)}</div></div>`).join('')}
+    </div>`);
+
+  reviewScore = scores.length ? (Math.round(scores.reduce((a, b) => a + b, 0) / scores.length * 10) / 10).toFixed(1) : null;
+  if (reviewScore) page('overall', 'orange', () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">Performance review &#183; overall</div>
+      <div class="h1 pop mt1" style="--d:.3s;font-size:30cqw;line-height:.9">${reviewScore}</div>
+      <div class="h3 a" style="--d:.8s">out of 5. ${reviewScore < 2.5 ? 'Does not meet expectations.' : 'Meets expectations, narrowly.'}</div>
+      <div class="body a mt3" style="--d:1.5s">${scores.includes(5) ? 'The only top mark is for attendance, and it is the one that worries me most.' : 'No section stood out, in either direction.'}</div>
+      <div class="spacer"></div>
+      <div class="body a" style="--d:2.4s;font-weight:700">I have worked with a great many people. ${esc(you)} is one of them.</div>
+    </div>`);
+
+  const goals = [
+    'Type one complete sentence a day. Subject, verb, the lot.',
+    o.sunday > 20 && `Take a Sunday off. One. There were ${fmt(o.sunday)} prompts on Sundays this year.`,
+    p1 && `Finish "${p1.name}", or stop bringing it up.`,
+    r.please > (r.thanks || 0) + 20 && `Say thank you ${fmt(r.please - (r.thanks || 0))} more times, to break even with "please".`,
+    ty && `Learn to spell "${ty.word}". It has ${ty.word.length} letters.`,
+  ].filter(Boolean).slice(0, 4);
+  page('pip', 'ink', () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">Performance review &#183; outcome</div>
+      <div class="h2 a mt1" style="--d:.2s">Performance improvement plan.</div>
+      <div class="rank mt3">${goals.map((g, i) => `<div class="row slideL" style="--d:${.6 + i * .3}s;align-items:flex-start"><span class="n" style="color:#C8F43A">${i + 1}</span><span class="t"><b style="font-size:4cqw;line-height:1.25;white-space:normal;overflow-wrap:anywhere">${esc(g)}</b></span></div>`).join('')}</div>
+      <div class="spacer"></div>
+      <div class="body a" style="--d:2.4s">Next review: this time next year. I will not remember writing this. You will.</div>
+      <div class="small a mt2" style="--d:2.8s;text-transform:uppercase;letter-spacing:.1em">Signed, Claude</div>
+    </div>`);
 }
 
 // 22. Summary share card
@@ -919,10 +976,10 @@ const Card = (() => {
     // header
     x.fillStyle = th.fg; x.font = M(700, 30); x.fillText(`CLAUDE WRAPPED ${YEAR}`, 80, 120);
     const nm = firstName ? `${firstName}'s year` : 'My year'; x.font = F(800, 96); x.fillText(ell(nm, 720), 80, 230);
-    x.font = F(800, 96); x.fillText(roast ? 'got roasted' : 'with Claude', 80, 322);
+    x.font = F(800, 96); x.fillText(roast ? (reviewScore ? 'under review' : 'got roasted') : 'with Claude', 80, 322);
     if (roast) {
       x.fillStyle = th.panel; roundRect(x, 70, 380, 940, 250, 44); x.fill();
-      x.fillStyle = th.pfg; x.font = M(700, 26); x.fillText('THE VERDICT', 120, 450); x.font = F(800, 110); x.fillText('Guilty.', 120, 570);
+      x.fillStyle = th.pfg; x.font = M(700, 26); x.fillText(reviewScore ? 'OVERALL RATING, BY CLAUDE' : 'THE VERDICT', 120, 450); x.font = F(800, 110); x.fillText(reviewScore ? reviewScore + ' / 5' : 'Guilty.', 120, 570);
       roastStats().forEach(([v, l], i) => { const sy = 700 + i * 340;
         x.fillStyle = th.fg; x.globalAlpha = .12; roundRect(x, 70, sy, 940, 300, 36); x.fill(); x.globalAlpha = 1;
         const vs = fit(v, 860, 170, 80); x.font = F(800, vs); x.fillText(v, 110, sy + 185);
