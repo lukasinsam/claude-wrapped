@@ -142,7 +142,7 @@ export function scanChatExport(input, year) {
         A.prompts++; S.prompts++; day(dk).prompts++;
         A.hours[d.getHours()]++; A.weekdays[d.getDay()]++;
         inc(A.entrypoints, 'claude.ai');
-        const words = scorePrompt(A, text);
+        const words = scorePrompt(A, text, ts);
         if (S.textPrompts < 3) { S.text += ' ' + text.slice(0, 1500); S.textPrompts++; }
         if (!A.firstPrompt || ts < A.firstPrompt.ts) A.firstPrompt = { ts, text: text.replace(/\s+/g, ' ').slice(0, 160), project: 'the Claude app' };
         if (!A.longestPrompt || words > A.longestPrompt.words) A.longestPrompt = { ts, words };

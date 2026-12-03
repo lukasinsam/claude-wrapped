@@ -2,7 +2,7 @@
 // Claude Wrapped: reads your local Claude Code history and builds a
 // Wrapped-style story page. Everything stays on this computer.
 //
-//   node wrapped.mjs [--year 2026] [--name Alex] [--chat <claude.ai export .zip or folder>] [--out <dir>] [--no-open]
+//   node wrapped.mjs [--year 2026] [--name Alex] [--chat <claude.ai export .zip or folder>] [--out <dir>] [--no-open] [--roast] [--hate]
 //
 import fs from 'node:fs';
 import os from 'node:os';
@@ -88,6 +88,7 @@ function mergeAgg(acc, p) {
     else if (Array.isArray(v)) acc[k] = (acc[k] || new Array(v.length).fill(0)).map((x, i) => x + v[i]);
     else if (k === 'firstPrompt') { if (v && (!acc[k] || v.ts < acc[k].ts)) acc[k] = v; }
     else if (k === 'longestPrompt') { if (v && (!acc[k] || v.words > acc[k].words)) acc[k] = v; }
+    else if (k === 'quotes') { acc[k] ||= {}; for (const [kk, q] of Object.entries(v || {})) if (!acc[k][kk] || q.score > acc[k][kk].score) acc[k][kk] = q; }
     else if (v && typeof v === 'object') {
       acc[k] ||= {};
       for (const [kk, vv] of Object.entries(v)) {
@@ -99,6 +100,28 @@ function mergeAgg(acc, p) {
   return acc;
 }
 const A = parts.reduce(mergeAgg, {});
+
+// Probable typos, with no dictionary: a word counts as a typo when it is one slip (two letters swapped, one letter
+// extra or missing) away from a word this person types at least ten times as often. Slips in the first letter or the
+// last two are ignored, so plurals and verb endings do not count. Exported shape: { count, nemesis: [{ word, count, variants }] }.
+export function findTypos(W) {
+  const freq = new Map(Object.entries(W || {}).map(([k, n]) => [k.slice(1), n]));
+  const minus = new Map(); // common word with one inner letter removed -> the word
+  for (const [w, n] of freq) if (n >= 10) for (let i = 1; i < w.length - 2; i++) minus.set(w.slice(0, i) + w.slice(i + 1), w);
+  const ok = (t, n) => (freq.get(t) || 0) >= 10 && n * 10 <= freq.get(t);
+  const by = {}; let count = 0;
+  for (const [w, n] of freq) {
+    let fix = minus.has(w) && ok(minus.get(w), n) ? minus.get(w) : null;
+    for (let i = 1; !fix && i < w.length - 2; i++) {
+      const swap = w.slice(0, i) + w[i + 1] + w[i] + w.slice(i + 2), drop = w.slice(0, i) + w.slice(i + 1);
+      if (swap !== w && ok(swap, n)) fix = swap; else if (ok(drop, n)) fix = drop;
+    }
+    if (!fix) continue;
+    count += n;
+    const b = (by[fix] ||= { word: fix, count: 0, variants: [] }); b.count += n; b.variants.push(w);
+  }
+  return { count, nemesis: Object.values(by).sort((a, b) => b.count - a.count).slice(0, 4).map(b => ({ ...b, variants: b.variants.slice(0, 3) })) };
+}
 A.hours ||= new Array(24).fill(0); A.weekdays ||= new Array(7).fill(0);
 A.prompts ||= 0; A.sessions ||= []; A.days ||= {}; A.models ||= {};
 
@@ -361,6 +384,38 @@ const data = {
     sorry: A.sorry || 0, swears: A.swears || 0, pushback: A.pushback || 0, interrupts: A.interrupts || 0, allCaps: A.allCaps || 0,
     questions: A.questions || 0, wow: A.wow || 0,
   },
+  shame: (() => {
+    const top5 = Object.entries(A.repeats || {}).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(e => e[1] > 1);
+    const at = q => q ? { text: q.text, date: dayKey(new Date(q.ts)), time: new Date(q.ts).toTimeString().slice(0, 5) } : null;
+    return { lazy: A.lazy || 0, shouty: A.shouty || 0, graveyard: A.graveyard || 0, sorry: A.sorry || 0,
+      longestWords: A.quotes?.longest?.score || 0,
+      streak: A.quotes?.streak?.score || 0, sessionPush: A.quotes?.session?.score || 0,
+      typos: findTypos(A.words),
+      // shortcut: cost is the turn's tokens at the year's average price per token, not priced per model.
+      pricey: A.quotes?.pricey ? { text: A.quotes.pricey.text, usd: Math.round(A.quotes.pricey.score * usd / Math.max(1, tokIn + tokOut + tokCR + tokCW)) } : null,
+      regret: A.quotes?.regret ? { text: A.quotes.regret.text, seconds: Math.round(-A.quotes.regret.score / 100) / 10 } : null,
+      quickEsc: A.quickEsc || 0, grovel: A.grovel || 0,
+      nevermind: A.quotes?.nevermind?.score > 2 ? { text: A.quotes.nevermind.text, words: A.quotes.nevermind.score } : null,
+      creep: A.quotes?.creep ? { text: A.quotes.creep.text, minutes: Math.round(A.quotes.creep.score / 60000) } : null,
+      yesman: { count: A.yesman || 0, share: (A.yesman || 0) / Math.max(1, A.prompts) },
+      plans: (A.tools?.ExitPlanMode || 0) + Object.entries(A.skills || {}).reduce((n, [k, v]) => n + (/plan/i.test(k) ? v : 0), 0),
+      commitSessions: (A.sessions || []).filter(x => x.commits > 0).length,
+      praise: A.praise || 0, pepTalk: A.pepTalk || 0,
+      ghosted: (A.sessions || []).filter(x => x.prompts === 1 && x.activeMin <= 2 && x.entry !== 'claude.ai').length,
+      rageSlot: (() => { const r = A.rage || [], i = r.indexOf(Math.max(0, ...r)); return r[i] > 0 ? { weekday: i / 24 | 0, hour: i % 24, count: r[i] } : null; })(),
+      off: (() => {
+        const worst = Object.entries(A.days || {}).sort((a, b) => (b[1].off || 0) - (a[1].off || 0))[0];
+        return { sunday: A.weekdays[0] || 0, late: A.hours[23] + A.hours.slice(0, 5).reduce((a, b) => a + b, 0),
+          worst: worst && worst[1].off ? { date: worst[0], count: worst[1].off } : null };
+      })(),
+      dejavu: (() => {
+        const top = Object.entries(A.dejavu || {}).map(([k, d]) => [k.slice(1), Object.keys(d).length]).sort((a, b) => b[1] - a[1])[0];
+        return top && top[1] > 1 ? { text: top[0], days: top[1] } : null;
+      })(),
+      swears: A.swears || 0, allCaps: A.allCaps || 0,
+      repeats: top5.map(([k, n]) => ({ text: k.slice(1), count: n })),
+      rage: at(A.quotes?.rage), night: at(A.quotes?.night) };
+  })(),
   firstPrompt: A.firstPrompt ? { date: dayKey(new Date(A.firstPrompt.ts)), text: A.firstPrompt.text, project: A.firstPrompt.project } : null,
   entrypoints: A.entrypoints || {},
   personality: { key: persona.key, name: persona.name, tagline: persona.tagline, desc: persona.desc, colors: persona.colors, runnerUp: runnerUp.name,
@@ -376,13 +431,16 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 const jsonPath = path.join(OUT_DIR, `claude-wrapped-${YEAR}.json`);
 fs.writeFileSync(jsonPath, JSON.stringify(data, null, 2));
 const tpl = fs.readFileSync(path.join(SKILL, 'assets', 'template.html'), 'utf8');
-const b64 = f => fs.readFileSync(path.join(SKILL, 'assets', f)).toString('base64');
-const html = tpl
-  .replace('/*__WRAPPED_DATA__*/null', JSON.stringify(data).replace(/</g, '\\u003c'))
-  .replaceAll('__AIS_LOGO_DARK__', 'data:image/png;base64,' + b64('ais-logo-on-dark.png'))
-  .replaceAll('__AIS_LOGO_LIGHT__', 'data:image/png;base64,' + b64('ais-logo-on-light.png'));
-const htmlPath = path.join(OUT_DIR, `claude-wrapped-${YEAR}.html`);
-fs.writeFileSync(htmlPath, html);
+const render = d => tpl.replace('/*__WRAPPED_DATA__*/null', JSON.stringify(d).replace(/</g, '\\u003c'));
+let htmlPath = path.join(OUT_DIR, `claude-wrapped-${YEAR}.html`);
+fs.writeFileSync(htmlPath, render(data));
+// Extra pages from the same data; the template swaps in a roast deck when data.roast is set (1 = roast, 2 = harshest).
+// The harshest page asked for is the one that opens.
+for (const [flag, level, name] of [['--roast', 1, 'roast'], ['--hate', 2, 'hate']]) {
+  if (!argv.includes(flag)) continue;
+  htmlPath = path.join(OUT_DIR, `claude-${name}-${YEAR}.html`);
+  fs.writeFileSync(htmlPath, render({ ...data, roast: level }));
+}
 
 const t = data.totals;
 log('');

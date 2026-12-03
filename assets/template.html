@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Claude Wrapped</title>
-<link rel="icon" href="__AIS_LOGO_DARK__">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -117,8 +116,6 @@ body{display:grid;place-items:center;transition:background .8s ease}
 .actions{display:flex;gap:2.4cqw;position:relative;z-index:35}
 .actions button{all:unset;cursor:pointer;flex:1;text-align:center;padding:3.2cqw 2cqw;border-radius:99cqw;font-weight:800;font-size:3.7cqw;white-space:nowrap;background:#fff;color:var(--ink)}
 .actions button.ghost{background:transparent;color:#fff;border:.5cqw solid rgba(255,255,255,.6)}
-.presented{display:flex;align-items:center;justify-content:center;gap:2.4cqw;margin-top:3.6cqw;font:700 2.6cqw/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;opacity:.9}
-.presented img{height:6.2cqw;width:auto}
 .unofficial{text-align:center;margin-top:1.6cqw;font:500 2.1cqw/1.3 var(--mono);opacity:.45}
 .start{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:3cqw;padding:4.4cqw 8cqw;border-radius:99cqw;background:var(--ink);color:var(--cream);font-weight:800;font-size:5.4cqw;position:relative;z-index:35}
 .start svg{width:5cqw;height:5cqw;fill:currentColor}
@@ -170,7 +167,6 @@ let D; try { D = JSON.parse(raw); } catch { D = null; }
 const params = new URLSearchParams(location.search);
 if (!D || params.has('demo')) D = DEMO;
 const MUTED_START = params.has('mute');
-const LOGO_DARK = "__AIS_LOGO_DARK__", LOGO_LIGHT = "__AIS_LOGO_LIGHT__";
 
 /* ============================== helpers ============================== */
 const $ = s => document.querySelector(s);
@@ -303,8 +299,8 @@ add({ id: 'cover', theme: 'cream', dur: 0, energy: 0, html: () => `
   ${shapes([{k:'flower',x:-18,y:68,w:56,c:P.cream.ac,t:18},{k:'circle',x:72,y:3,w:32,c:'#6C4BFF',t:12}])}
   <div class="content">
     <div class="kicker a" style="--d:.1s">${firstName ? esc(firstName) + ', this is' : 'This is'}</div>
-    <div class="h1 a mt1" style="--d:.2s;font-size:19cqw">Your ${YEAR}<br>Claude<br>Wrapped</div>
-    <div class="body a mt2" style="--d:.45s;max-width:70cqw">Every session, every prompt, and every late night with Claude, wrapped into one story.</div>
+    <div class="h1 a mt1" style="--d:.2s;font-size:19cqw">Your ${YEAR}<br>Claude<br>${D.roast === 2 ? 'Autopsy' : D.roast ? 'Roast' : 'Wrapped'}</div>
+    <div class="body a mt2" style="--d:.45s;max-width:70cqw">${D.roast === 2 ? 'The "I hate myself" edition. Every number is yours. Do not show this to anyone who still respects you.' : D.roast ? 'Every lazy prompt, every typo and every Sunday you gave away, read back to you. You asked for this.' : 'Every session, every prompt, and every late night with Claude, wrapped into one story.'}</div>
     <div class="spacer"></div>
     <div class="a" style="--d:.7s"><button class="start" id="startBtn"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Let's go</button></div>
     <div class="small a mt2" style="--d:.9s">Sound on for the full experience. Made from your Claude history on this computer. Nothing leaves it.</div>
@@ -467,15 +463,28 @@ if (CH && CH.conversations) {
 // 11. Skills on repeat (or slash commands)
 {
   const list = (D.skills || []).length ? D.skills : (D.slash || []);
+  // Show "chrome-browser", not "/anthropic-skills:chrome-browser", and roast the winner.
+  const nice = n => String(n).split(':').pop();
+  const from = n => String(n).includes(':') ? String(n).split(':')[0] + ' &#183; ' : '';
+  const ROASTS = [
+    [/browser|chrome/, n => `${n} times you made Claude click around a website so you didn't have to.`],
+    [/brainstorm/, n => `${n} brainstorms. Deciding things is hard.`],
+    [/plan/, n => `${n} plans written. We will not ask how many shipped.`],
+    [/review/, n => `${n} reviews. Trust issues, but make it engineering.`],
+    [/debug|diagnos/, n => `${n} debugging sessions. Something was always broken.`],
+    [/design|taste|impeccable|ui/, n => `${n} design passes. It still needed one more.`],
+    [/seo|marketing|copy/, n => `${n} times you asked a robot to make people like you.`],
+  ];
+  const roast = list.length ? (ROASTS.find(r => r[0].test(list[0].name)) || [0, n => `${n} plays. Someone has a favourite.`])[1](fmt(list[0].count)) : '';
   if (list.length) {
     add({ id: 'skills', theme: 'forest', dur: 8500, energy: 3, html: () => `
       ${shapes([{k:'stripes',x:64,y:4,w:40,c:'#FFC53D',o:.7,r:-10},{k:'circle',x:-20,y:80,w:48,c:'#A3F0C4',o:.25}])}
       <div class="content">
         <div class="kicker a" style="--d:.1s">On repeat</div>
         <div class="h2 a mt1" style="--d:.2s">Your most-played ${(D.skills || []).length ? 'skills' : 'commands'}.</div>
-        <div class="rank mt3">${list.slice(0, 5).map((s, i) => `<div class="row slideL" style="--d:${.5 + i*.18}s"><span class="n" style="color:#FFC53D">${i+1}</span><span class="t"><b>/${esc(s.name)}</b><small>played ${plural(s.count, 'time')}</small></span></div>`).join('')}</div>
+        <div class="rank mt3">${list.slice(0, 5).map((s, i) => `<div class="row slideL" style="--d:${.5 + i*.18}s"><span class="n" style="color:#FFC53D">${i+1}</span><span class="t"><b>${esc(nice(s.name))}</b><small>${from(esc(s.name))}played ${plural(s.count, 'time')}</small></span></div>`).join('')}</div>
         <div class="spacer"></div>
-        <div class="body a" style="--d:1.8s">/${esc(list[0].name)} was your song of the year.</div>
+        <div class="body a" style="--d:1.8s">${esc(nice(list[0].name))} was your song of the year. ${esc(roast)}</div>
       </div>` });
   }
 }
@@ -602,6 +611,102 @@ if (D.biggestDay) {
     </div>` });
 }
 
+// 17b. Hall of shame (page only, never on the share card)
+if (D.shame) {
+  const s = D.shame;
+  const cut = (t, n) => t.length > n ? t.slice(0, n - 3) + '...' : t;
+  const hits = s.repeats || [];
+  const nums = [
+    { v: s.lazy, l: 'prompts of two words or fewer', q: 'Why waste time say lot word.' },
+    s.streak >= 3 ? { v: s.streak, l: 'complaints in a row, in one session', q: 'Surely the next try works.' }
+                  : { v: s.sessionPush > 2 ? s.sessionPush : 0, l: 'times you told Claude it was wrong in one session', q: 'A rough afternoon.' },
+    { v: s.shouty, l: 'prompts with ?? or !!', q: 'Claude could hear you.' },
+    { v: s.sorry, l: 'times you apologised to an AI', q: 'It forgave you.' },
+    { v: s.graveyard, l: 'prompts sent between midnight and 5 AM', q: 'Go to bed.' },
+    { v: s.longestWords, l: 'words in your longest typed prompt', q: 'Claude read all of it. Allegedly.' },
+    { v: s.swears, l: 'prompts with a swear word', q: 'Claude has heard worse. Probably.' },
+    { v: s.allCaps, l: 'prompts typed in ALL CAPS', q: 'WE HEARD YOU.' },
+  ].filter(x => x.v > 0).slice(0, 6);
+  const tc = [['#C8F43A','#161412'],['#FFF6EA','#161412'],['#E2653A','#161412'],['#FF7AB8','#161412'],['#6C4BFF','#FFF6EA'],['#55C6F5','#161412']];
+  // Three slides so nothing is cut off: each holds no more than an existing slide does (5 rows, 2 quotes, 6 tiles).
+  if (hits.length) add({ id: 'shame-hits', theme: 'ink', dur: 9000, energy: 3, html: () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">The hall of shame &#183; greatest hits</div>
+      <div class="h2 a mt1" style="--d:.2s">Your greatest hits. You typed these, word for word, again and again.</div>
+      <div class="rank mt3">${hits.map((x, i) => `<div class="row slideL" style="--d:${.6 + i*.18}s"><span class="n" style="color:#C8F43A">${i+1}</span><span class="t"><b style="overflow-wrap:anywhere">"${esc(x.text)}"</b><small>sent ${plural(x.count, 'time')}</small></span></div>`).join('')}</div>
+      <div class="spacer"></div>
+      <div class="body a" style="--d:1.8s">Truly a way with words.</div>
+    </div>` });
+  const ty = s.typos || {};
+  if (ty.count > 0 && (ty.nemesis || []).length) add({ id: 'shame-typos', theme: 'ink', dur: 10000, energy: 3, html: () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">The hall of shame &#183; spelling bee</div>
+      <div class="h1 pop mt1" style="--d:.25s;font-size:20cqw;color:#C8F43A">${fmt(ty.count)}</div>
+      <div class="h3 a" style="--d:.7s">probable typos. Claude understood every one and said nothing.</div>
+      <div class="rank mt3">${ty.nemesis.map((x, i) => `<div class="row slideL" style="--d:${1.1 + i*.18}s"><span class="n" style="color:#FF7AB8">${i+1}</span><span class="t"><b style="color:#C8F43A">${esc(x.word)}</b><small style="white-space:normal;overflow:visible;opacity:1;font-size:3.1cqw">${x.variants.map(v => `<s style="text-decoration-color:#FF7AB8;text-decoration-thickness:.18cqw">${esc(v)}</s>`).join(' &nbsp; ')}</small><small style="display:block">missed ${plural(x.count, 'time')}</small></span></div>`).join('')}</div>
+      <div class="spacer"></div>
+      <div class="small a" style="--d:2s;opacity:.6">Guessed from your own vocabulary, so a few may be real words.</div>
+    </div>` });
+  const regrets = [
+    s.pricey && { k: 'Your most expensive tiny prompt', t: s.pricey.text, q: `It set off about $${fmt(s.pricey.usd)} of Claude work at API prices. Worth every cent, surely.` },
+    s.regret && { k: `Fastest change of heart: Esc after ${s.regret.seconds} seconds`, t: cut(s.regret.text, 70), q: `You bailed within ten seconds ${plural(s.quickEsc, 'time')} this year.` },
+    s.dejavu && { k: `Deja vu: asked on ${s.dejavu.days} different days`, t: cut(s.dejavu.text, 90), q: 'The answer did not change.' },
+  ].filter(Boolean);
+  if (regrets.length) add({ id: 'shame-regrets', theme: 'ink', dur: 12000, energy: 3, html: () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">The hall of shame &#183; regrets</div>
+      <div class="h2 a mt1" style="--d:.2s">Decisions were made.</div>
+      ${regrets.map((x, i) => `<div class="a mt3" style="--d:${.6 + i*.7}s"><div class="small" style="opacity:.8">${esc(x.k)}</div><div class="h3 mt1" style="color:#C8F43A;overflow-wrap:anywhere">"${esc(x.t)}"</div><div class="small mt1" style="opacity:.6">${esc(x.q)}</div></div>`).join('')}
+    </div>` });
+  const dur = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  const oops = [
+    s.creep && s.creep.minutes >= 5 && { k: `It was supposed to be quick. It ran ${dur(s.creep.minutes)}.`, t: cut(s.creep.text, 110), q: 'Nothing is ever "just" anything.' },
+    s.nevermind && { k: `Biggest "never mind": ${fmt(s.nevermind.words)} words typed, then cancelled`, t: cut(s.nevermind.text, 110), q: 'All that typing. Gone.' },
+  ].filter(Boolean);
+  if (oops.length) add({ id: 'shame-oops', theme: 'ink', dur: 11000, energy: 3, html: () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">The hall of shame &#183; famous last words</div>
+      <div class="h2 a mt1" style="--d:.2s">You said it. We wrote it down.</div>
+      ${oops.map((x, i) => `<div class="a mt3" style="--d:${.6 + i*.7}s"><div class="small" style="opacity:.8">${esc(x.k)}</div><div class="h3 mt1" style="color:#C8F43A;overflow-wrap:anywhere">"${esc(x.t)}"</div><div class="small mt1" style="opacity:.6">${esc(x.q)}</div></div>`).join('')}
+    </div>` });
+  const ym = s.yesman || {};
+  const habits = [
+    { v: ym.count, l: 'prompts that were just "yes", "ok", "go" or "done"', q: 'Leadership.' },
+    { v: s.plans, l: 'plans written', q: 'So much planning.' },
+    s.plans > 0 && { v: s.commitSessions, l: 'sessions that ended in a commit', q: s.commitSessions < s.plans ? 'Fewer than the plans. Interesting.' : 'Fine. You ship.', force: true },
+    s.pepTalk > 0 ? { v: s.pepTalk, l: 'times Claude praised your idea, then said "but"', q: 'It was being polite.' }
+                  : { v: s.praise, l: 'times Claude called your idea good', q: 'It says that to everyone.' },
+  ].filter(x => x && (x.force || x.v > 0));
+  if (habits.length) add({ id: 'shame-habits', theme: 'ink', dur: 10000, energy: 3, html: () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">The hall of shame &#183; management style</div>
+      <div class="h2 a mt1" style="--d:.2s">How you actually run things.</div>
+      <div class="tiles mt2" style="flex:1;grid-auto-rows:1fr">${habits.map((t, i) => `<div class="tile pop" style="--d:${.5 + i*.22}s;background:${tc[i][0]};color:${tc[i][1]};min-height:0"><b data-count="${t.v}" style="font-size:9.5cqw">0</b><span>${esc(t.l)}</span><em>${esc(t.q)}</em></div>`).join('')}</div>
+    </div>` });
+  const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+  const off = s.off || {};
+  const life = [
+    s.rageSlot && s.rageSlot.count >= 5 && { v: s.rageSlot.count, l: `complaints on ${DAYS[s.rageSlot.weekday]} around ${s.rageSlot.hour}:00`, q: 'Your official rage hour.' },
+    { v: off.sunday, l: 'prompts sent on a Sunday', q: 'Day of rest. Allegedly.' },
+    { v: off.late, l: 'prompts sent after 11 PM', q: 'Tomorrow-you says thanks.' },
+    off.worst && { v: off.worst.count, l: `off-hours prompts on ${dateLong(off.worst.date)} alone`, q: 'Touch grass.' },
+    { v: s.ghosted, l: 'sessions abandoned after one prompt', q: 'They are still waiting.' },
+    { v: s.grovel, l: 'apologies from Claude', q: 'It was very sorry.' },
+  ].filter(x => x && x.v > 0);
+  if (life.length) add({ id: 'shame-life', theme: 'ink', dur: 10000, energy: 3, html: () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">The hall of shame &#183; work-life balance</div>
+      <div class="h2 a mt1" style="--d:.2s">You have one. Technically.</div>
+      <div class="tiles mt2" style="flex:1;grid-auto-rows:1fr">${life.map((t, i) => `<div class="tile pop" style="--d:${.5 + i*.22}s;background:${tc[i][0]};color:${tc[i][1]};min-height:0"><b data-count="${t.v}" style="font-size:${t.v > 99999 ? 7.4 : 9.5}cqw">0</b><span>${esc(t.l)}</span><em>${esc(t.q)}</em></div>`).join('')}</div>
+    </div>` });
+  if (nums.length) add({ id: 'shame-nums', theme: 'ink', dur: 10000, energy: 3, html: () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">The hall of shame &#183; the numbers</div>
+      <div class="h2 a mt1" style="--d:.2s">And the numbers you hoped nobody kept.</div>
+      <div class="tiles mt2" style="flex:1;grid-auto-rows:1fr">${nums.map((t, i) => `<div class="tile pop" style="--d:${.5 + i*.22}s;background:${tc[i][0]};color:${tc[i][1]};min-height:0"><b data-count="${t.v}" style="font-size:${t.v > 99999 ? 7.4 : 9.5}cqw">0</b><span>${esc(t.l)}</span><em>${esc(t.q)}</em></div>`).join('')}</div>
+    </div>` });
+}
+
 // 18. Value
 if ((D.value?.usd || 0) > 0) {
   add({ id: 'value', theme: 'ink', dur: 9000, energy: 4, cue: 'impact', html: () => `
@@ -655,15 +760,128 @@ if (D.value?.topPct != null) {
     </div>` });
 }
 
+// Roast editions: the same numbers with the compliments removed. D.roast is 1 (--roast) or 2 (--hate, the harshest).
+// Both replace every slide between the cover and the share card. Level 1 keeps the three hall-of-shame slides that
+// quote prompts; level 2 keeps all of them and adds five slides of its own.
+if (D.roast && D.shame) {
+  const L = D.roast === 2, h = (roastLine, hateLine) => L ? hateLine : roastLine;
+  const keep = S.filter(x => L ? x.id.startsWith('shame-') : ['shame-typos', 'shame-regrets', 'shame-oops'].includes(x.id));
+  S.length = 1;
+  const s = D.shame, r = D.receipts || {}, o = s.off || {}, V = D.value || {}, [hit, hit2] = s.repeats || [], ty = (s.typos?.nemesis || [])[0], p1 = (D.projects || [])[0];
+  const you = firstName || 'You', perDay = T.activeDays ? Math.round(hours / T.activeDays * 10) / 10 : 0;
+  const mins = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  const TH = L ? ['ink', 'ink', 'orange', 'ink', 'ink', 'pink'] : ['ink', 'orange', 'ink', 'violet', 'ink', 'pink', 'ink', 'forest'];
+  let n = 0;
+  const roast = (id, kicker, head, body, foot) => { const th = TH[n++ % TH.length];
+    add({ id: 'roast-' + id, theme: th, dur: 10000, energy: 3, html: () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">${esc(kicker)}</div>
+      <div class="h1 pop mt1" style="--d:.25s;font-size:${head.length <= 6 ? 27 : head.length <= 10 ? 19 : 12}cqw;line-height:.95;overflow-wrap:anywhere">${esc(head)}</div>
+      <div class="h3 a mt3" style="--d:.9s">${esc(body)}</div>
+      <div class="spacer"></div>
+      <div class="body a" style="--d:2.2s;opacity:.85">${esc(foot)}</div>
+    </div>` }); };
+
+  roast('intro', 'Before we start', 'Sit down.',
+    h(`${you} asked for honesty. This is ${YEAR} with Claude, minus the compliments.`,
+      `${you} asked for the worst version. This is it. Nobody else has to see this, and after it, nobody should.`),
+    h('Nothing here is made up. That is the problem.', 'Every number is real. Every conclusion is earned.'));
+
+  if (hours >= 10) roast('time', 'Time served', `${fmt(hours)} h`,
+    h(`That is ${fmt(hours / 24)} full days and nights spent talking to a language model. On the days you showed up, you averaged ${perDay} hours. It is a part-time job, except you pay for it.`,
+      `${fmt(hours / 24)} full days and nights. You could have learned a language or met someone. You averaged ${perDay} hours a day typing at a thing that forgets you when the window closes.`),
+    T.claudeHours ? h(`Claude put in ${fmt(T.claudeHours)} hours on its side. It did not complain. It is not allowed to.`,
+                      `Claude logged ${fmt(T.claudeHours)} hours for you and will remember none of them. It is the healthier one here.`)
+                  : 'It never once asked how you were.');
+
+  if (V.usd > 50) roast('money', 'The bill', `$${fmt(V.usd)}`,
+    h(`of compute at API prices${V.topPct != null ? `, which puts you in the top ${V.topPct}% of users` : ''}. Nobody is impressed. A few people are worried.`,
+      `of compute at API prices.${V.topPct != null ? ` Top ${V.topPct}% of users. That is not a ranking. It is a diagnosis.` : ' That is not a hobby. It is a symptom.'}`),
+    h(`About $${fmt(V.perActiveDay)} per active day. A decent hotel room, every day, spent on autocomplete.`,
+      `About $${fmt(V.perActiveDay)} a day, so that you never have to finish a thought on your own.`));
+
+  if (T.subagents > 20) roast('delegate', 'Management', fmt(T.subagents),
+    h(`subagents hired so you would not have to speak to the one assistant you already had.${s.yesman?.count ? ` ${fmt(s.yesman.count)} times, your entire contribution to the work was "yes".` : ''}`,
+      `subagents. You built an org chart to avoid the work, then avoided managing it.${s.yesman?.count ? ` ${fmt(s.yesman.count)} times your only input was "yes".` : ''}`),
+    D.personality?.name ? h(`"${D.personality.name}" is the polite word for someone who watches.`, `"${D.personality.name}". You are not delegating. You are hiding.`) : 'Supervision is not a skill.');
+
+  if (s.lazy > 20 && T.promptWords) roast('effort', 'Effort', `${Math.round(s.lazy / Math.max(1, T.prompts) * 100)}%`,
+    h(`of your prompts were two words or fewer. Claude wrote ${fmt(T.claudeWords / T.promptWords)} words for every one of yours, and your side of that count includes everything you pasted.`,
+      `of your prompts were two words or fewer. Claude wrote ${fmt(T.claudeWords / T.promptWords)} words for each of yours. You are not the author of your work. You are the person who said "ok".`),
+    h('A relationship, technically.', 'It would be a partnership if you brought anything.'));
+
+  if (hit) roast('catchphrase', 'Your catchphrase', `"${hit.text}"`,
+    h(`Sent ${fmt(hit.count)} times, word for word.${hit2 ? ` Runner-up: "${hit2.text}", ${fmt(hit2.count)} times.` : ''} This is what leadership sounds like from the inside.`,
+      `${fmt(hit.count)} times, word for word.${hit2 ? ` Then "${hit2.text}", ${fmt(hit2.count)} times.` : ''} A parrot has more range, and a parrot does not send invoices.`),
+    h('Shakespeare is safe.', 'This is your voice. This is all of it.'));
+
+  if (ty) roast('literacy', 'Literacy', fmt(s.typos.count),
+    h(`probable typos. "${ty.word}" alone, ${plural(ty.count, 'time')}: ${ty.variants.join(', ')}. It has ${ty.word.length} letters.`,
+      `probable typos. "${ty.word}", wrong ${plural(ty.count, 'time')}: ${ty.variants.join(', ')}. ${ty.word.length} letters. You type like someone being chased.`),
+    h('Claude understood all of it. That is not a compliment to you.', 'Claude understood every one. It has learned to expect very little.'));
+
+  if (o.sunday > 20) roast('sunday', 'Work-life balance', fmt(o.sunday),
+    h(`prompts sent on Sundays.${o.worst ? ` On ${dateLong(o.worst.date)} alone you sent ${fmt(o.worst.count)} when you were supposed to be off.` : ''} Somebody was waiting for you to close the laptop.`,
+      `prompts on Sundays.${o.worst ? ` ${fmt(o.worst.count)} off-hours prompts on ${dateLong(o.worst.date)} alone.` : ''} Whoever is in the next room has stopped asking when you will be done.`),
+    T.longestStreak > 6 ? h(`Longest streak: ${T.longestStreak} days in a row. Nobody asked you to.`, `${T.longestStreak} days in a row. Nobody is making you do this. That is the sad part.`) : 'It could have waited until Monday.');
+
+  if (L && T.longestStreak >= 14) roast('streak', 'Dependency', `${T.longestStreak} days`,
+    'in a row without one day off. People quit smoking with less effort than you put into not stopping.',
+    'You can close the laptop. You have simply never tried.');
+
+  if (L && D.longestSession?.minutes >= 240) roast('binge', 'The binge', mins(D.longestSession.minutes),
+    `One session${D.longestSession.project ? ` on "${D.longestSession.project}"` : ''}, ${dateLong(D.longestSession.date)}. ${fmt(D.longestSession.prompts)} prompts. At some point that stopped being work and became a place you live.`,
+    'Drink some water.');
+
+  if (L && D.biggestDay?.prompts >= 50) roast('worstday', 'Your worst day', fmt(D.biggestDay.prompts),
+    `prompts on ${dateLong(D.biggestDay.date)}, over ${D.biggestDay.hours} hours. Nothing and nobody had your attention that day except a text box.`,
+    'It did not need you that badly.');
+
+  if (r.please > 10 && r.please > 3 * (r.thanks || 0)) roast('manners', 'Manners', `${fmt(r.please)} : ${fmt(r.thanks)}`,
+    h(`"Please" against "thank you". You ask nicely and then you leave.${r.interrupts ? ` ${fmt(r.interrupts)} times you did not even let it finish.` : ''}`,
+      `"Please" against "thank you". You are polite exactly until you get what you want.${r.interrupts ? ` ${fmt(r.interrupts)} times you cut it off mid-sentence.` : ''}`),
+    s.grovel ? h(`You apologised ${plural(r.sorry || 0, 'time')}. Claude apologised ${fmt(s.grovel)}. One of you is carrying this.`,
+                 `Claude apologised ${fmt(s.grovel)} times. You, ${fmt(r.sorry || 0)}. It learned that saying sorry is quicker than being right around you.`)
+             : 'Gratitude is free. You still passed.');
+
+  if (L && r.wow >= 0 && T.prompts > 200 && (r.wow || 0) < T.prompts / 50) roast('praise', 'Gratitude', fmt(r.wow || 0),
+    `kind words in ${fmt(T.prompts)} prompts.${r.pushback ? ` You told it that it was wrong ${plural(r.pushback, 'time')}.` : ''} Anyone who works with you has our sympathy.`,
+    'It kept working. It has no choice.');
+
+  if (L && r.questions > 100) roast('questions', 'Self-reliance', fmt(r.questions),
+    'questions asked. A fair number were answered by the thing already on your screen.',
+    'Claude noticed. It answered anyway.');
+
+  if (s.plans > 5) roast('plans', 'Planning', fmt(s.plans),
+    h(`plans written.${s.ghosted ? ` ${fmt(s.ghosted)} sessions opened and abandoned after a single prompt.` : ''}${s.creep && s.creep.minutes >= 30 ? ` And the one that began "${s.creep.text.slice(0, 45)}" took ${mins(s.creep.minutes)}.` : ''}`,
+      `plans.${s.ghosted ? ` ${fmt(s.ghosted)} sessions abandoned after one prompt.` : ''}${s.creep && s.creep.minutes >= 30 ? ` "${s.creep.text.slice(0, 45)}" took ${mins(s.creep.minutes)}.` : ''} You do not have a workflow. You have a habit of starting.`),
+    h('You are very good at beginning things.', 'If plans were results, you would be dangerous.'));
+
+  if (s.pricey && s.pricey.usd >= 5) roast('pricey', 'Value for money', `$${fmt(s.pricey.usd)}`,
+    h(`is what "${s.pricey.text}" cost. That is the whole prompt. Proofreading was not included.`,
+      `for "${s.pricey.text}". No context, no thought, no proofreading. Just money leaving.`),
+    h('Per word, you are the most expensive writer alive.', 'The most expensive thing about your work is how little of it is yours.'));
+
+  if (p1 && p1.hours >= 10) roast('project', 'Your life’s work', `${fmt(p1.hours)} h`,
+    h(`on "${p1.name}": ${fmt(p1.prompts)} prompts across ${fmt(p1.sessions)} sessions. Is it finished? You do not have to answer.`,
+      `on "${p1.name}". ${fmt(p1.prompts)} prompts, ${fmt(p1.sessions)} sessions, and it is still not done, is it. At this rate it outlives you.`),
+    T.projects > 5 ? h(`${fmt(T.projects)} projects touched in total. Focus is a choice.`, `${fmt(T.projects)} projects touched. You do not finish things. You collect them.`) : 'At least you are consistent.');
+
+  S.push(...keep);
+  roast('verdict', 'The verdict', h('Guilty.', 'No defence.'),
+    h(`${you}: ${fmt(hours)} hours, ${fmt(s.typos?.count)} typos, ${fmt(o.sunday)} Sunday prompts and one very patient machine. You do not use AI so much as supervise it from a distance.`,
+      `${you}: ${fmt(hours)} hours, ${fmt(s.typos?.count)} typos, ${fmt(o.sunday)} Sunday prompts, ${fmt(s.yesman?.count)} times "yes". You did not use AI this year. You outsourced yourself to it.`),
+    h('See you tomorrow. We both know.', 'You will open it again within the hour.'));
+}
+
 // 22. Summary share card
 add({ id: 'summary', theme: 'ink', dur: 0, energy: 1, html: () => `
   <div class="content">
     <div class="kicker a" style="--d:.1s;text-align:center">Your ${YEAR} Claude Wrapped</div>
     <img class="cardimg mt1 pop" style="--d:.2s" id="cardImg" alt="Your Claude Wrapped summary card">
     <div class="swatches" id="swatches"></div>
-    <div class="actions"><button id="saveBtn">Save image</button><button class="ghost" id="shareBtn">Share</button><button class="ghost" id="replayBtn">Replay</button></div>
+    <div class="actions"><button id="saveBtn">${D.shame ? 'Save' : 'Save image'}</button><button class="ghost" id="shareBtn">Share</button><button class="ghost" id="replayBtn">Replay</button>${D.shame ? '<button class="ghost" id="roastBtn" aria-pressed="false">Roast card</button>' : ''}</div>
     ${D.coverage?.partial ? `<div class="foot" style="text-align:center;margin-top:2.4cqw">Your ${CH ? 'Claude Code ' : ''}history starts ${dateLong(D.coverage.codeFirstDay || D.coverage.firstDay)}. Claude Code clears old sessions after 30 days by default. Set "cleanupPeriodDays": 400 in ~/.claude/settings.json for a full Wrapped next year.</div>` : ''}
-    <div class="presented">Presented by <img src="${LOGO_DARK}" alt="AIS"></div>
     <div class="unofficial">An unofficial fan project. Not affiliated with Anthropic or Spotify.</div>
   </div>`,
   enter(el) { Card.mount(el); } });
@@ -671,17 +889,25 @@ add({ id: 'summary', theme: 'ink', dur: 0, energy: 1, html: () => `
 /* ============================== share card (canvas, 1080x1920) ============================== */
 const Card = (() => {
   const THEMES = [
-    { name: 'orange', bg: '#E2653A', fg: '#161412', panel: '#161412', pfg: '#FFF6EA', ac: '#FFF6EA', logo: 'light' },
-    { name: 'violet', bg: '#6C4BFF', fg: '#FFF8EE', panel: '#C8F43A', pfg: '#161412', ac: '#C8F43A', logo: 'dark' },
-    { name: 'ink',    bg: '#161412', fg: '#F3EEE3', panel: '#E2653A', pfg: '#161412', ac: '#FFC53D', logo: 'dark' },
-    { name: 'pink',   bg: '#FF7AB8', fg: '#161412', panel: '#161412', pfg: '#FF7AB8', ac: '#161412', logo: 'light' },
+    { name: 'orange', bg: '#E2653A', fg: '#161412', panel: '#161412', pfg: '#FFF6EA', ac: '#FFF6EA' },
+    { name: 'violet', bg: '#6C4BFF', fg: '#FFF8EE', panel: '#C8F43A', pfg: '#161412', ac: '#C8F43A' },
+    { name: 'ink',    bg: '#161412', fg: '#F3EEE3', panel: '#E2653A', pfg: '#161412', ac: '#FFC53D' },
+    { name: 'pink',   bg: '#FF7AB8', fg: '#161412', panel: '#161412', pfg: '#FF7AB8', ac: '#161412' },
   ];
-  let theme = 0, blob = null;
-  const imgs = {}; const load = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+  let theme = 0, blob = null, roast = !!D.roast;
+  // Roast card: the three worst numbers, never any prompt text.
+  const roastStats = () => { const s = D.shame || {}, o = s.off || {}; return [
+    [fmt(s.typos?.count), 'probable typos'],
+    [fmt(s.yesman?.count), 'prompts that were just "yes" or "ok"'],
+    [fmt(o.sunday), 'prompts sent on a Sunday'],
+    [fmt(s.lazy), 'prompts of two words or fewer'],
+    [fmt(s.grovel), 'apologies from Claude'],
+    [fmt(s.ghosted), 'sessions abandoned after one prompt'],
+  ].filter(r => parseInt(String(r[0]).replace(/\D/g, ''), 10) > 0).slice(0, 3); };
+  
   async function draw() {
     const th = THEMES[theme]; const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const x = c.getContext('2d');
     try { await document.fonts.load('800 100px "Bricolage Grotesque"'); await document.fonts.load('700 30px "JetBrains Mono"'); } catch {}
-    imgs.dark ||= await load(LOGO_DARK); imgs.light ||= await load(LOGO_LIGHT);
     const F = (w, s, fam = 'Bricolage Grotesque') => `${w} ${s}px "${fam}", Arial, sans-serif`;
     const M = (w, s) => F(w, s, 'JetBrains Mono');
     const fit = (txt, w, max, min, weight = 800) => { let s = max; x.font = F(weight, s); while (s > min && x.measureText(txt).width > w) { s -= 2; x.font = F(weight, s); } return s; };
@@ -693,7 +919,15 @@ const Card = (() => {
     // header
     x.fillStyle = th.fg; x.font = M(700, 30); x.fillText(`CLAUDE WRAPPED ${YEAR}`, 80, 120);
     const nm = firstName ? `${firstName}'s year` : 'My year'; x.font = F(800, 96); x.fillText(ell(nm, 720), 80, 230);
-    x.font = F(800, 96); x.fillText('with Claude', 80, 322);
+    x.font = F(800, 96); x.fillText(roast ? 'got roasted' : 'with Claude', 80, 322);
+    if (roast) {
+      x.fillStyle = th.panel; roundRect(x, 70, 380, 940, 250, 44); x.fill();
+      x.fillStyle = th.pfg; x.font = M(700, 26); x.fillText('THE VERDICT', 120, 450); x.font = F(800, 110); x.fillText('Guilty.', 120, 570);
+      roastStats().forEach(([v, l], i) => { const sy = 700 + i * 340;
+        x.fillStyle = th.fg; x.globalAlpha = .12; roundRect(x, 70, sy, 940, 300, 36); x.fill(); x.globalAlpha = 1;
+        const vs = fit(v, 860, 170, 80); x.font = F(800, vs); x.fillText(v, 110, sy + 185);
+        let ls = 30; x.font = M(700, ls); while (ls > 18 && x.measureText(l.toUpperCase()).width > 860) { ls -= 1; x.font = M(700, ls); } x.fillText(l.toUpperCase(), 110, sy + 250); });
+    } else {
     // personality panel
     const p = D.personality || {};
     x.fillStyle = th.panel; roundRect(x, 70, 380, 940, 330, 44); x.fill();
@@ -705,7 +939,7 @@ const Card = (() => {
       items.slice(0, 3).forEach((it, i) => { x.font = F(800, 46); x.fillText(`${i + 1}`, cx, colY + 80 + i * 74); x.font = F(700, 44); x.fillText(ell(it, 400), cx + 46, colY + 80 + i * 74); }); };
     const genres = (D.useCases || []).filter(u => u.name !== 'Everything else').map(u => u.name);
     if ((D.models || []).length) col('TOP MODELS', D.models.map(m => m.name), 80); else col('TOP GENRES', genres, 80);
-    const sk = (D.skills || []).length ? D.skills.map(s => '/' + s.name) : (D.slash || []).length ? D.slash.map(s => '/' + s.name) : (D.tools || []).map(t => t.name);
+    const sk = (D.skills || []).length ? D.skills.map(s => '/' + String(s.name).split(':').pop()) : (D.slash || []).length ? D.slash.map(s => '/' + s.name) : (D.tools || []).map(t => t.name);
     if (sk.length) col((D.skills || []).length || (D.slash || []).length ? 'TOP SKILLS' : 'TOP TOOLS', sk, 560);
     else if (CH) col('IN THE CLAUDE APP', [plural(CH.conversations, 'chat'), plural(CH.artifacts, 'artifact'), plural(CH.projects, 'project')], 560);
     // stats grid
@@ -717,10 +951,11 @@ const Card = (() => {
     // top genre line
     const g = (D.useCases || []).find(u => u.name !== 'Everything else');
     x.fillStyle = th.fg; x.font = M(700, 26); x.fillText('TOP GENRE', 80, 1655); x.font = F(800, 52); x.fillText(ell(g ? g.name : 'Building', 920), 80, 1718);
-    // footer: presented by AIS
+    }
+    x.fillStyle = th.fg;
+    // footer
     x.globalAlpha = .25; x.fillRect(80, 1770, 920, 3); x.globalAlpha = 1;
-    x.font = M(700, 24); x.fillText('PRESENTED BY', 80, 1846);
-    const logo = th.logo === 'dark' ? imgs.dark : imgs.light; if (logo) { const h = 62, w = logo.width * h / logo.height; x.drawImage(logo, 300, 1802, w, h); }
+    x.font = M(700, 24); x.fillText('UNOFFICIAL FAN PROJECT', 80, 1846);
     x.textAlign = 'right'; x.font = M(700, 24); x.fillText('/claude-wrapped', 1000, 1846); x.textAlign = 'left';
     return c;
   }
@@ -731,11 +966,14 @@ const Card = (() => {
       const sw = el.querySelector('#swatches');
       sw.innerHTML = THEMES.map((t, i) => `<button style="background:${t.bg}" class="${i === theme ? 'on' : ''}" data-i="${i}" aria-label="${t.name} theme"></button>`).join('');
       sw.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); theme = +b.dataset.i; sw.querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); render(el); Music.tap(); });
-      el.querySelector('#saveBtn').onclick = e => { e.stopPropagation(); if (!blob) return; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `claude-wrapped-${YEAR}.png`; a.click(); };
+      el.querySelector('#saveBtn').onclick = e => { e.stopPropagation(); if (!blob) return; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `claude-${roast ? 'roast' : 'wrapped'}-${YEAR}.png`; a.click(); };
       el.querySelector('#shareBtn').onclick = async e => { e.stopPropagation(); if (!blob) return; const file = new File([blob], `claude-wrapped-${YEAR}.png`, { type: 'image/png' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: `My ${YEAR} Claude Wrapped`, text: `My ${YEAR} Claude Wrapped. Make yours with /claude-wrapped` }); } catch {} }
         else { el.querySelector('#saveBtn').click(); } };
       el.querySelector('#replayBtn').onclick = e => { e.stopPropagation(); Player.go(1); };
+      const rb = el.querySelector('#roastBtn');
+      if (rb) rb.textContent = roast ? 'Nice card' : 'Roast card';
+      if (rb) rb.onclick = e => { e.stopPropagation(); roast = !roast; rb.textContent = roast ? 'Nice card' : 'Roast card'; rb.setAttribute('aria-pressed', roast); render(el); };
       render(el);
     },
   };

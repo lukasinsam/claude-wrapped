@@ -53,24 +53,59 @@ export function newAgg() {
     linesWritten: 0, filesTouched: 0,
     entrypoints: {}, versions: {},
     firstPrompt: null, longestPrompt: null,
+    lazy: 0, shouty: 0, graveyard: 0, repeats: {}, quotes: {}, words: {},   // hall of shame
+    yesman: 0, praise: 0, pepTalk: 0,
+    quickEsc: 0, grovel: 0, rage: new Array(168).fill(0), dejavu: {},        // rage: weekday * 24 + hour
   };
+}
+
+export const PUSHBACK = /\b(that'?s wrong|still (not|broken|doesn'?t|isn'?t)|not what i (asked|wanted)|doesn'?t work|try again|you broke|nope|immer noch|schon wieder|geht nicht|funktioniert nicht|non funziona|ancora non)\b/;
+
+export function keepQuote(Q, kind, score, text, ts) {
+  if (!Q[kind] || score > Q[kind].score) Q[kind] = { score, text: text.slice(0, 160), ts };
 }
 
 // Counts one human prompt into the aggregate: words, the receipts, questions, and ALL CAPS.
 // Returns the prompt's word count.
-export function scorePrompt(A, prompt) {
+export function scorePrompt(A, prompt, ts, shameable = true) {
   const words = wordCount(prompt);
   A.promptWords += words;
   const low = prompt.toLowerCase();
   if (/\b(please|pls|plz)\b/.test(low)) A.please++;
   if (/\b(thank you|thanks|thx|ty|appreciate it)\b/.test(low)) A.thanks++;
   if (/\b(sorry|my bad|apologies)\b/.test(low)) A.sorry++;
-  if (/\b(wtf|wth|ffs|fuck\w*|shit\w*|damn\w*|goddamn|ugh+|bruh)\b/.test(low)) A.swears++;
-  if (/\b(that'?s wrong|still (not|broken|doesn'?t|isn'?t)|not what i (asked|wanted)|doesn'?t work|try again|you broke|nope)\b/.test(low)) A.pushback++;
+  // German and Italian added; no trailing \b on the second pattern because ß is not a word character.
+  const swore = /\b(wtf|wth|ffs|fuck\w*|shit\w*|damn\w*|goddamn|ugh+|bruh)\b/.test(low) ||
+    /\b(schei(ss|ß)|verdammt|kacke|cazzo|merda|crap|bullshit|stupid|idiot|dumb|useless)/.test(low);
+  const pushed = PUSHBACK.test(low);
+  if (swore) A.swears++;
+  if (pushed) A.pushback++;
   if (/\b(wow|amazing|incredible|perfect|beautiful|love it|nailed it|awesome|insane)\b/.test(low)) A.wow++;
   if (prompt.includes('?')) A.questions++;
   const letters = prompt.replace(/[^A-Za-z]/g, '');
-  if (letters.length >= 12 && letters.replace(/[^A-Z]/g, '').length / letters.length > 0.75) A.allCaps++;
+  const caps = letters.length >= 12 && letters.replace(/[^A-Z]/g, '').length / letters.length > 0.75;
+  if (caps) A.allCaps++;
+
+  // Hall of shame. Slash commands are not typed prose, and only short prompts are quoted (long ones are pastes).
+  const flat = prompt.replace(/\s+/g, ' ').trim();
+  if (!shameable || flat.startsWith('/')) return words;
+  if (words <= 2) A.lazy++;
+  if (/^(yes|yep|yeah|y|ok|okay|k|go|go ahead|do it|done|sure|proceed|continue|weiter|ja|passt|mach|si|sì|vai)[\s.!]*$/i.test(flat)) A.yesman++;
+  if (/[?!]{2,}/.test(flat)) A.shouty++;
+  if (flat.length <= 30) inc(A.repeats, '=' + flat.toLowerCase()); // '=' keeps keys like "constructor" off the prototype
+  // shortcut: "typed, not pasted" is guessed from size and line breaks; upgrade if Claude Code ever marks pastes in transcripts.
+  if (words <= 1500 && (prompt.match(/\n/g) || []).length < 4) keepQuote(A.quotes, 'longest', words, flat, ts);
+  if (flat.length <= 1000) for (const w of low.match(/\p{L}{5,}/gu) || []) inc(A.words, '=' + w); // own vocabulary, for the typo finder
+  const h = ts ? new Date(ts) : null;
+  if (h && h.getHours() < 5) A.graveyard++;
+  if (h && (swore || pushed)) A.rage[h.getDay() * 24 + h.getHours()]++;
+  if (h && flat.includes('?') && flat.length >= 12 && flat.length <= 120) // same question, which days
+    (A.dejavu['=' + low.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()] ||= {})[dayKey(h)] = 1;
+  if (flat.length >= 8 && flat.length <= 300) {
+    const rage = (swore ? 5 : 0) + (pushed ? 3 : 0) + (caps ? 4 : 0) + (flat.match(/[?!]/g) || []).length;
+    if (rage >= 3) keepQuote(A.quotes, 'rage', rage, flat, ts);
+    if (h && h.getHours() < 5) keepQuote(A.quotes, 'night', -Math.abs(h.getHours() * 60 + h.getMinutes() - 240), flat, ts); // closest to 04:00
+  }
   return words;
 }
 
@@ -79,4 +114,8 @@ export function scoreReply(A, text) {
   A.claudeWords += wordCount(text);
   if (/absolutely right/i.test(text)) A.absolutelyRight++;
   if (/great question/i.test(text)) A.greatQuestion++;
+  // Praise, and praise that turns into a "but" within the next sentence or so.
+  const praise = /\b(great|excellent|good|smart|solid|nice|fair|reasonable|sensible) (idea|point|call|thought|question|suggestion|instinct|catch|plan|approach)\b/i.exec(text);
+  if (praise) { A.praise++; if (/\b(but|however|though|that said|except|caveat|one (concern|issue|problem))\b/i.test(text.slice(praise.index, praise.index + 260))) A.pepTalk++; }
+  if (/\b(i apologi[sz]e|my apologies|i'?m sorry|sorry about|my mistake|my bad|i was wrong|i made an? (mistake|error)|you'?re right|you are right|entschuldig\w*|mein fehler)\b/i.test(text)) A.grovel++;
 }

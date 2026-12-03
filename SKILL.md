@@ -1,7 +1,7 @@
 ---
 name: claude-wrapped
-description: Use when someone says "claude wrapped", "/claude-wrapped", "my Claude Wrapped", "my year with Claude", "my year in Claude Code", or asks for a Spotify Wrapped style recap of how they used Claude. Reads the local Claude Code history on this computer (sessions, prompts, models, skills, tools, projects, hours), plus a claude.ai chat export if they give one, then builds a Wrapped-style story page with music, a guess-the-number quiz, a Claude personality, and a shareable 1080x1920 summary card, presented by AIS. Nothing is uploaded.
-argument-hint: [path to claude.ai export zip] [--year 2026] [--name Alex]
+description: Use when someone says "claude wrapped", "/claude-wrapped", "my Claude Wrapped", "my year with Claude", "my year in Claude Code", or asks for a Spotify Wrapped style recap of how they used Claude. Reads the local Claude Code history on this computer (sessions, prompts, models, skills, tools, projects, hours), plus a claude.ai chat export if they give one, then builds a Wrapped-style story page with music, a guess-the-number quiz, a Claude personality, and a shareable 1080x1920 summary card. Also builds two roast editions when asked ("roast me", "roast version", "I hate myself version"). Nothing is uploaded.
+argument-hint: [path to claude.ai export zip] [--year 2026] [--name Alex] [--roast] [--hate]
 ---
 
 # Claude Wrapped
@@ -36,6 +36,7 @@ It reads two sources:
 
    - Big histories take a minute or two (about 2 minutes for 30 GB). Run it in the background if your harness allows, and tell them it's scanning.
    - `--no-open` skips opening the browser. `--out <dir>` changes where files go (default `~/claude-wrapped/`).
+   - Three editions, all from the same scan. The normal one is always written. `--roast` also writes `claude-roast-<year>.html` (dry, personal, no compliments). `--hate` also writes `claude-hate-<year>.html`, the "I hate myself" edition: the harshest, with extra slides and every hall-of-shame slide. Pass both to get all three; the harshest one asked for is the one that opens. Only use these when they ask to be roasted, and never add `--hate` unless they ask for the harshest version by name.
    - `--year 2025` builds an earlier year if their history reaches back that far.
    - If it exits saying there's no history, they've barely used Claude Code on this computer. If they mostly use the Claude app, walk them through the export: on claude.ai or Claude Desktop, Settings > Privacy > Export data. Anthropic emails a download link that expires after 24 hours and isn't available from the phone apps. On Team and Enterprise plans an owner may have to allow it. Then run again with `--chat`.
    - If it says it couldn't read the export, it still builds from the Claude Code logs when there are any. Tell them what failed.
@@ -47,6 +48,8 @@ It reads two sources:
 ## What's in the story
 
 Cover, first prompt of the year (typed out), days active as twelve little calendars with the longest streak, a guess-the-hours quiz, hours with Claude, prompts and words (as a shelf of novels), top model reveal, top projects, the Claude app (chats, messages, artifacts, projects, files, longest chat; only with an export), most-played skills, Claude's toolbox, use-case "genres", languages, the Claude clock (peak hour and a time-of-day label), the biggest day, the receipts (please, thank you, "You're absolutely right", Esc presses), the API-price value of the year, a top-percent estimate, the Claude personality (12 types plus a four-letter code), and the share card.
+
+Before the value slide comes the hall of shame: most-repeated prompts, probable typos, the most expensive tiny prompt, the fastest Esc, the "quick" thing that ran longest, plans against commits, Sunday and late-night prompts, and how often Claude apologised. These slides and the roast editions quote short pieces of the person's own prompts.
 
 Slides without data are skipped. A chat-only Wrapped has no model, skills, tools, languages, value, or top-percent slides, because the export doesn't carry that data.
 
@@ -64,8 +67,7 @@ Controls: tap the right side to go forward, the left side to go back, press and 
 - `scripts/scan-worker.mjs`: parses Claude Code transcripts (models, tools, skills, slash commands, MCP, languages, use cases, receipts, active time).
 - `scripts/chat-export.mjs`: reads the claude.ai export (zip, folder, or `conversations.json`) into the same shape.
 - `scripts/common.mjs`: the scoring rules both readers share (genres, receipts, word counts).
-- `assets/template.html`: the story player, music engine, and share card. The data and the AIS logos are inlined into it, so the output is one self-contained HTML file.
-- `assets/ais-logo-on-*.png`: the AIS horizontal lockup for the "Presented by" footer. Never recolor it or add effects.
+- `assets/template.html`: the story player, music engine, share card, and the roast decks. The data is inlined into it, so the output is one self-contained HTML file.
 
 ## Estimates
 

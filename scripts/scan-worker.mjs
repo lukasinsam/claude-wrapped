@@ -3,7 +3,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import fs from 'node:fs';
 import path from 'node:path';
-import { GAP_CAP_MS, categorize, dayKey, inc, wordCount, newAgg, scorePrompt, scoreReply } from './common.mjs';
+import { GAP_CAP_MS, categorize, dayKey, inc, wordCount, newAgg, scorePrompt, scoreReply, PUSHBACK, keepQuote } from './common.mjs';
 
 const { files, year } = workerData;
 
@@ -37,6 +37,14 @@ const seenPrompts = new Set();
 const fileSet = new Set();
 
 const day = k => (A.days[k] ||= { prompts: 0, msgs: 0, minutes: 0, tokens: 0, sessions: 0 });
+
+// A "turn" is one prompt plus everything Claude did until the next prompt. One- and two-word prompts compete on cost.
+const endTurn = S => {
+  const t = S.turn; S.turn = null;
+  if (!t) return;
+  if (t.short && t.tokens) keepQuote(A.quotes, 'pricey', t.tokens, t.text, t.ts);
+  if (t.creep && t.ms) keepQuote(A.quotes, 'creep', t.ms, t.text, t.ts); // "just a quick thing" that ran longest
+};
 
 function projectName(cwd) {
   if (!cwd) return null;
@@ -114,6 +122,7 @@ function processFile(file) {
     }
     if (carry && carry.length) handleLine(carry, S, isSub, touch);
   } finally { fs.closeSync(fd); }
+  endTurn(S);
 
   if (isSub || !S.start) return;
   // Session summary
@@ -123,7 +132,7 @@ function processFile(file) {
   A.sessions.push({
     project: projectName(S.cwd) || S.project, cwd: S.cwd, start: S.start, end: S.end,
     activeMin: Math.round(S.activeMs / 60000), prompts: S.prompts, msgs: S.msgs, tokens: S.tokens,
-    entry: S.entry, cat, weekday: sd.getDay(),
+    entry: S.entry, cat, weekday: sd.getDay(), commits: S.commits || 0,
   });
 }
 
@@ -157,6 +166,7 @@ function handleLine(line, S, isSub, touch) {
   if (o.version && !isSub) A.versions[o.version] = 1;
 
   if (o.type === 'assistant') {
+    if (S.turn && ts > S.turn.at) { S.turn.ms += Math.min(ts - S.turn.at, GAP_CAP_MS); S.turn.at = ts; } // idle gaps capped, like session time
     const m = o.message || {};
     const model = m.model;
     if (!model || model === '<synthetic>') return;
@@ -173,6 +183,7 @@ function handleLine(line, S, isSub, touch) {
       mm.cacheWrite += u.cache_creation_input_tokens || 0;
       const tok = (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
       S.tokens += tok;
+      if (S.turn) S.turn.tokens += tok;
       day(dk).tokens += tok;
       A.webSearches += u.server_tool_use?.web_search_requests || 0;
       if (!isSub) { A.assistantTurns++; S.msgs++; day(dk).msgs++; }
@@ -195,7 +206,7 @@ function handleLine(line, S, isSub, touch) {
         if (name === 'WebSearch') A.webSearches++;
         if (name === 'TodoWrite') A.todoUpdates++;
         if (name === 'Bash' && typeof inp.command === 'string') {
-          if (/\bgit\b[^\n]*\bcommit\b/.test(inp.command)) A.gitCommits++;
+          if (/\bgit\b[^\n]*\bcommit\b/.test(inp.command)) { A.gitCommits++; S.commits = (S.commits || 0) + 1; }
           if (/\bgit\b[^\n]*\bpush\b/.test(inp.command)) A.gitPushes++;
         }
         const fp = inp.file_path || inp.notebook_path || inp.path;
@@ -219,7 +230,13 @@ function handleLine(line, S, isSub, touch) {
   if (text == null) return;
   const t = text.trim();
   if (!t) return;
-  if (t.startsWith('[Request interrupted by user')) { A.interrupts++; return; }
+  if (t.startsWith('[Request interrupted by user')) {
+    A.interrupts++;
+    const dt = S.turn ? ts - S.turn.ts : 0; // how fast the regret set in
+    if (dt > 200) { if (dt < 10000) A.quickEsc++; keepQuote(A.quotes, 'regret', -dt, S.turn.text, ts); }
+    if (S.turn && S.turn.typed) keepQuote(A.quotes, 'nevermind', S.turn.words, S.turn.text, ts); // longest prompt you then cancelled
+    return;
+  }
   if (t.startsWith('<local-command') || t.startsWith('Caveat:') || t.startsWith('<task-notification') ||
       t.startsWith('<bash-') || t.startsWith('<user-memory') || t.startsWith('This session is being continued')) return;
   const pid = o.promptId || o.uuid;
@@ -239,10 +256,25 @@ function handleLine(line, S, isSub, touch) {
 
   A.prompts++; S.prompts++;
   day(dk).prompts++;
+  if (d.getDay() === 0 || d.getHours() >= 23 || d.getHours() < 5) day(dk).off = (day(dk).off || 0) + 1; // Sundays and late nights
   A.hours[d.getHours()]++;
   A.weekdays[d.getDay()]++;
   if (o.entrypoint) inc(A.entrypoints, o.entrypoint);
-  const words = scorePrompt(A, prompt);
+  const words = scorePrompt(A, prompt, ts, !cmd); // slash-command arguments ("/model x") are not typed prose
+  endTurn(S);
+  S.turn = { text: prompt.replace(/\s+/g, ' ').slice(0, 160), short: !cmd && words <= 2, tokens: 0, ts, words, ms: 0, at: ts,
+    // Hand-typed guess: one paragraph, no code ticks, paths, URLs or quoted task names (those come from templates and pastes).
+    typed: !cmd && words <= 400 && !/[\n`\\"]|\/\w+\/|https?:|--\w/.test(prompt),
+    creep: !cmd && /\b(just|quick|quickly|small|simple|tiny|kurz|schnell|nur|veloce|solo)\b/i.test(prompt.slice(0, 80)) };
+  if (!cmd) { // complaints in a row, and per session
+    const pushed = PUSHBACK.test(prompt.toLowerCase());
+    S.pushRun = pushed ? (S.pushRun || 0) + 1 : 0;
+    if (pushed) {
+      S.pushAll = (S.pushAll || 0) + 1;
+      keepQuote(A.quotes, 'streak', S.pushRun, prompt.replace(/\s+/g, ' '), ts);
+      keepQuote(A.quotes, 'session', S.pushAll, '', ts);
+    }
+  }
   
   if (S.textPrompts < 3) { S.text += ' ' + prompt.slice(0, 1500); S.textPrompts++; }
   const snippet = prompt.replace(/\s+/g, ' ').slice(0, 160);
