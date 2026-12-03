@@ -1,16 +1,34 @@
 # Claude Wrapped
 
+![Claude Wrapped: your year with Claude, three ways. Normal, Roast, and I hate myself.](docs/hero.jpg)
+
 Your year with Claude, told like Spotify Wrapped. Type `/claude-wrapped` in Claude Code, and it turns the history already on your computer into a story: your hours, top model, most-played skills, your biggest day, the receipts, a hall of shame, and your Claude personality, with its own music and a share card at the end.
 
-It comes in three editions:
-
-| Edition | Flag | What it is |
-|---|---|---|
-| Normal | none | The friendly one. Compliments included. |
-| Roast | `--roast` | The same numbers with the compliments removed. Dry, personal, 13 or so slides. |
-| I hate myself | `--hate` | Not a roast but a document: Claude files your annual performance review, in the first person. Star ratings per category with the evidence, an incident log, an overall score, and a performance improvement plan. |
+Everything runs on your computer. No API key, no install, no upload.
 
 An unofficial fan project, not affiliated with Anthropic or Spotify. Based on [claude-wrapped by Nate Herk](https://github.com/nateherkai/claude-wrapped); this version adds the hall of shame, the roast edition and the performance review.
+
+## Three editions
+
+All three come from the same scan. The screenshots use sample data from a made-up user, so yours will show your own numbers.
+
+### 1. Normal
+
+The friendly one. Compliments included. This is what you get with no flags.
+
+![Normal edition: cover, hours with Claude, Claude personality, spelling bee, and the share card](docs/normal.jpg)
+
+### 2. Roast (`--roast`)
+
+The same numbers with the compliments removed. Dry and personal, about 13 slides, ending in a verdict.
+
+![Roast edition: sit down, time served, your catchphrase, literacy, and the verdict](docs/roast.jpg)
+
+### 3. I hate myself (`--hate`)
+
+Not a roast but a document. Claude files your annual performance review in the first person: a star rating per category with the evidence, an incident log, an overall score, and a performance improvement plan.
+
+![I hate myself edition: the review cover sheet, attendance, communication, overall score, and the improvement plan](docs/review.jpg)
 
 ## What you'll get
 
