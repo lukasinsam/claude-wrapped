@@ -1,7 +1,7 @@
 ---
 name: claude-wrapped
 description: Use when someone says "claude wrapped", "/claude-wrapped", "my Claude Wrapped", "my year with Claude", "my year in Claude Code", or asks for a Spotify Wrapped style recap of how they used Claude. Reads the local Claude Code history on this computer (sessions, prompts, models, skills, tools, projects, hours), plus a claude.ai chat export if they give one, then builds a Wrapped-style story page with music, a guess-the-number quiz, a Claude personality, and a shareable 1080x1920 summary card. Also builds two roast editions when asked ("roast me", "roast version", "I hate myself version"). Nothing is uploaded.
-argument-hint: [path to claude.ai export zip] [--year 2026] [--name Alex] [--roast] [--hate]
+argument-hint: [path to claude.ai export zip] [--chatgpt path to ChatGPT export zip] [--year 2026] [--name Alex] [--roast] [--hate]
 ---
 
 # Claude Wrapped
@@ -12,6 +12,7 @@ It reads two sources:
 
 - **Claude Code session logs** on this computer. Always read, and the main source.
 - **A claude.ai chat export**, only when the user provides one. It adds their Claude app chats to the same story, plus an "In the Claude app" slide.
+- **A ChatGPT export**, only when the user provides one. Its chats are merged into the same story: every total (hours, prompts, days, streak, clock, receipts, hall of shame, models, projects) then counts Claude and ChatGPT together, and "ChatGPT" shows up as a project. A "Claude and ChatGPT" slide shows the split (prompts, hours, days and top model for each), the roast gets a "Loyalty" slide, and the performance review a one-star "Loyalty" section, which lowers the overall score. Tell them the totals include ChatGPT, because most slides still say "with Claude".
 
 ## Run it
 
@@ -27,11 +28,12 @@ It reads two sources:
    - If they gave a path to a claude.ai export (a `.zip`, the unzipped folder, or `conversations.json`), pass it with `--chat`.
    - If they say they downloaded their export but didn't give a path, look for the newest `data-*.zip` in their Downloads folder, tell them which file you found, and confirm before using it. It holds their private chats.
    - Otherwise run without `--chat`. Don't ask about an export unless step 3 finds no Claude Code history.
+   - If they gave a ChatGPT export (chatgpt.com: Settings > Data controls > Export data; a `.zip`, the unzipped folder, or `conversations.json`), pass it with `--chatgpt`. It can go alongside `--chat`. Never pass a ChatGPT export to `--chat`: it reads as zero chats there.
 
 3. Build the Wrapped. Pass any other arguments they gave (`--year`, `--name`). The script prints progress to stderr and the finished page path to stdout, then opens the page in their browser.
 
    ```bash
-   node "<this skill folder>/scripts/wrapped.mjs" [--chat "<export path>"]
+   node "<this skill folder>/scripts/wrapped.mjs" [--chat "<export path>"] [--chatgpt "<ChatGPT export path>"]
    ```
 
    - Big histories take a minute or two (about 2 minutes for 30 GB). Run it in the background if your harness allows, and tell them it's scanning.
@@ -65,7 +67,7 @@ Controls: tap the right side to go forward, the left side to go back, press and 
 
 - `scripts/wrapped.mjs`: walks the history, runs the scan on worker threads, merges the chat export, computes the stats, writes the JSON and the page.
 - `scripts/scan-worker.mjs`: parses Claude Code transcripts (models, tools, skills, slash commands, MCP, languages, use cases, receipts, active time).
-- `scripts/chat-export.mjs`: reads the claude.ai export (zip, folder, or `conversations.json`) into the same shape.
+- `scripts/chat-export.mjs`: reads the claude.ai export (zip, folder, or `conversations.json`) into the same shape, and reshapes a ChatGPT export so it goes through the same scoring. `scripts/chat-export.test.mjs` checks the ChatGPT reader.
 - `scripts/common.mjs`: the scoring rules both readers share (genres, receipts, word counts).
 - `assets/template.html`: the story player, music engine, share card, and the roast decks. The data is inlined into it, so the output is one self-contained HTML file.
 

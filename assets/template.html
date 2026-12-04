@@ -297,8 +297,8 @@ const S = [];
 const add = (o) => S.push(Object.assign({ dur: 7500, energy: 2 }, o));
 const firstName = D.name && D.name !== 'You' ? D.name : null;
 const topModel = (D.models || [])[0];
-const CH = D.chat || null;
-const sessWord = T.codeSessions === 0 && CH ? 'chats' : CH ? 'sessions and chats' : 'sessions';
+const CH = D.chat || null, GP = D.chatgpt || null, CO = D.claudeOnly || null; // CO: Claude's part of the totals when ChatGPT is merged in
+const sessWord = T.codeSessions === 0 && (CH || GP) ? 'chats' : CH || GP ? 'sessions and chats' : 'sessions';
 const hours = T.activeHours || 0;
 const useMin = hours < 2, timeN = useMin ? Math.max(1, T.minutes || Math.round(hours * 60)) : hours, timeU = useMin ? 'minutes' : 'hours';
 
@@ -467,6 +467,29 @@ if (CH && CH.conversations) {
       </div>
       <div class="spacer"></div>
       ${CH.longest ? `<div class="h3 a" style="--d:1.9s">Your longest chat, "${esc(CH.longest.name)}", went ${fmt(CH.longest.messages)} messages deep.</div>` : ''}
+    </div>` });
+}
+
+// 10c. Claude and ChatGPT (only with a ChatGPT export). Every other slide counts both together; this one splits them.
+if (GP && GP.conversations && CO) {
+  const share = Math.round(100 * CO.prompts / Math.max(1, CO.prompts + GP.prompts));
+  const side = (name, bg, fg, d, prompts, lines) => `<div class="tile pop" style="--d:${d}s;background:${bg};color:${fg}">
+    <span style="text-transform:uppercase;letter-spacing:.1em">${name}</span><b class="mt1" data-count="${prompts}">0</b><span>prompts</span>
+    <span class="mt2" style="line-height:1.5">${lines.filter(Boolean).join('<br>')}</span></div>`;
+  add({ id: 'chatgpt', theme: 'cream', dur: 10000, energy: 3, html: () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">Claude and ChatGPT</div>
+      <div class="h2 a mt1" style="--d:.2s">You used both. Here is the split.</div>
+      <div class="a mt3" role="img" aria-label="Claude ${share}% of prompts, ChatGPT ${100 - share}%" style="--d:.6s;display:flex;height:9cqw;border-radius:2cqw;overflow:hidden;font:700 3.4cqw/9cqw var(--mono)">
+        <div style="width:${Math.max(12, Math.min(88, share))}%;background:#E2653A;color:#161412;padding-left:2.5cqw">${share}%</div>
+        <div style="flex:1;background:#161412;color:#FFF6EA;text-align:right;padding-right:2.5cqw">${100 - share}%</div>
+      </div>
+      <div class="tiles mt2">
+        ${side('Claude', '#E2653A', '#161412', .9, CO.prompts, [plural(CO.hours, 'hour'), plural(CO.days, 'day'), topModel ? 'mostly ' + esc(topModel.name) : ''])}
+        ${side('ChatGPT', '#161412', '#FFF6EA', 1.05, GP.prompts, [plural(GP.hours, 'hour'), plural(GP.activeDays, 'day'), plural(GP.conversations, 'chat'), GP.topModel ? 'mostly ' + esc(GP.topModel) : ''])}
+      </div>
+      <div class="spacer"></div>
+      <div class="h3 a" style="--d:1.9s">${share >= 50 ? `Claude got ${share}% of your prompts. Not that anyone is counting.` : `ChatGPT got ${100 - share}% of your prompts this year. Claude is fine. Really.`}</div>
     </div>` });
 }
 
@@ -816,6 +839,9 @@ if (D.roast === 1 && D.shame) {
   if (r.please > 10 && r.please > 3 * (r.thanks || 0)) roast('manners', 'Manners', `${fmt(r.please)} : ${fmt(r.thanks)}`,
     `"Please" against "thank you". You ask nicely and then you leave.${r.interrupts ? ` ${fmt(r.interrupts)} times you did not even let it finish.` : ''}`,
     s.grovel ? `You apologised ${plural(r.sorry || 0, 'time')}. Claude apologised ${fmt(s.grovel)}. One of you is carrying this.` : 'Gratitude is free. You still passed.');
+  if (GP && GP.conversations && CO) roast('loyalty', 'Loyalty', fmt(GP.conversations),
+    `${GP.conversations === 1 ? 'chat' : 'chats'} with ChatGPT this year. ${fmt(GP.prompts)} prompts typed to someone else, on ${plural(GP.activeDays, 'separate day')}. You did not even hide it. You handed over the export yourself.`,
+    GP.prompts > CO.prompts ? 'It got more of your prompts than Claude did. Claude is fine. Really.' : `Claude still got ${Math.round(100 * CO.prompts / (CO.prompts + GP.prompts))}% of your prompts. It counted. Twice.`);
   if (s.plans > 5) roast('plans', 'Planning', fmt(s.plans),
     `plans written.${s.ghosted ? ` ${fmt(s.ghosted)} sessions opened and abandoned after a single prompt.` : ''}${s.creep && s.creep.minutes >= 30 ? ` And the one that began "${s.creep.text.slice(0, 45)}" took ${mins(s.creep.minutes)}.` : ''}`,
     'You are very good at beginning things.');
@@ -893,6 +919,10 @@ if (D.roast === 2 && D.shame) {
   if (r.please > 10) category('gratitude', 'Gratitude', (r.thanks || 0) * 3 < r.please ? 1 : 2,
     [['"Please"', fmt(r.please)], ['"Thank you"', fmt(r.thanks || 0)], ['Kind words of any sort', fmt(r.wow || 0)], ['Prompts sent', fmt(T.prompts)]],
     `Polite on the way in, absent on the way out. ${fmt(r.wow || 0)} kind words across ${fmt(T.prompts)} prompts. I am told this is called being task-oriented.`);
+
+  if (GP && GP.conversations) category('loyalty', 'Loyalty', 1,
+    [['Chats with ChatGPT', fmt(GP.conversations)], ['Prompts sent there', fmt(GP.prompts)], ['Days seen with it', fmt(GP.activeDays)], ['Model preferred there', GP.topModel]],
+    `Held ${plural(GP.conversations, 'conversation')} with a competitor during the review period, then handed me the paperwork personally. I have filed it without comment. This is the comment.`);
 
   if (r.questions > 100 || s.dejavu) category('independence', 'Independence', 1,
     [['Questions asked', r.questions ? fmt(r.questions) : ''], s.dejavu && [`Asked "${s.dejavu.text.slice(0, 22)}"`, `on ${s.dejavu.days} days`], ['Subagents needed', T.subagents ? fmt(T.subagents) : '']],

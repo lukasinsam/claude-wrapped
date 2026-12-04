@@ -2,7 +2,7 @@
 // Claude Wrapped: reads your local Claude Code history and builds a
 // Wrapped-style story page. Everything stays on this computer.
 //
-//   node wrapped.mjs [--year 2026] [--name Alex] [--chat <claude.ai export .zip or folder>] [--out <dir>] [--no-open] [--roast] [--hate]
+//   node wrapped.mjs [--year 2026] [--name Alex] [--chat <claude.ai export .zip or folder>] [--chatgpt <ChatGPT export .zip or folder>] [--out <dir>] [--no-open] [--roast] [--hate]
 //
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { execSync, spawn } from 'node:child_process';
-import { scanChatExport } from './chat-export.mjs';
+import { scanChatExport, scanGptExport } from './chat-export.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILL = path.resolve(HERE, '..');
@@ -21,13 +21,14 @@ const arg = (name, def) => { const i = argv.indexOf('--' + name); return i === -
 const YEAR = Number(arg('year', new Date().getFullYear()));
 const OPEN = !argv.includes('--no-open');
 const CHAT = (v => (v && v !== true ? String(v) : null))(arg('chat', null));
-const OUT_DIR = path.resolve(String(arg('out', path.join(os.homedir(), 'claude-wrapped'))));
+const GPT = (v => (v && v !== true ? String(v) : null))(arg('chatgpt', null));
+const OUT_DIR =path.resolve(String(arg('out', path.join(os.homedir(), 'claude-wrapped'))));
 const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 const log = (...a) => process.stderr.write(a.join(' ') + '\n');
 
 // ---------- find transcripts ----------
 const projectsDir = path.join(CLAUDE_DIR, 'projects');
-if (!fs.existsSync(projectsDir) && !CHAT) {
+if (!fs.existsSync(projectsDir) && !CHAT && !GPT) {
   log(`No Claude Code history found at ${projectsDir}. Run some Claude Code sessions first, or pass --chat <your claude.ai export zip>.`);
   process.exit(2);
 }
@@ -56,7 +57,7 @@ const noHistory = () => {
   log(`Use Claude Code for a few days and run this again. Older years: add --year ${YEAR - 1}. Claude app user? Export your data from claude.ai (Settings > Privacy > Export data) and add --chat <the zip>.`);
   process.exit(2);
 };
-if (!totalFiles && !CHAT) noHistory();
+if (!totalFiles && !CHAT && !GPT) noHistory();
 
 // ---------- scan in parallel (one project folder never splits across workers) ----------
 const nWorkers = Math.max(1, Math.min(8, (os.cpus()?.length || 2) - 1, groups.length));
@@ -161,19 +162,19 @@ for (const k of Object.keys(A.days)) if (!transcriptDays.has(k)) extraDays++;
 // Claude Code coverage, before chats fill in the rest of the year.
 const codeDayKeys = Object.keys(A.days).filter(k => A.days[k].prompts || A.days[k].msgs).sort();
 
-// ---------- claude.ai chat export (optional) ----------
-let chat = null;
-if (CHAT) {
+// ---------- chat exports (optional): claude.ai, then ChatGPT. Both merge into the same totals. ----------
+function addExport(file, scan, label) {
+  if (!file) return null;
   try {
     const t1 = Date.now();
-    const r = scanChatExport(CHAT, YEAR);
+    const r = scan(file, YEAR);
     if (!r.chat.conversations) {
       // The file was read but nothing in it was usable: say why instead of building an empty chat slide.
       const sn = r.seen, yrs = Object.keys(sn.years).sort().reverse();
-      if (!sn.conversations) log(`\nThe chat export has no conversations in it.`);
-      else if (!sn.inYear && yrs.length) log(`\nThe chat export has ${sn.conversations.toLocaleString()} chats, but none from ${YEAR}. It has chats from ${yrs.join(', ')}. Try --year ${yrs[0]}.`);
+      if (!sn.conversations) log(`\nThe ${label} has no conversations in it.`);
+      else if (!sn.inYear && yrs.length) log(`\nThe ${label} has ${sn.conversations.toLocaleString()} chats, but none from ${YEAR}. It has chats from ${yrs.join(', ')}. Try --year ${yrs[0]}.`);
       else {
-        log(`\nThe chat export has ${sn.conversations.toLocaleString()} chats and ${sn.messages.toLocaleString()} messages, but none could be read as your prompts. The export format may have changed.`);
+        log(`\nThe ${label} has ${sn.conversations.toLocaleString()} chats and ${sn.messages.toLocaleString()} messages, but none could be read as your prompts. The export format may have changed.`);
         log(`  chat fields: ${(sn.convKeys || []).join(', ') || 'none'}`);
         log(`  message fields: ${(sn.msgKeys || []).join(', ') || 'none'}`);
       }
@@ -181,14 +182,18 @@ if (CHAT) {
     }
     mergeAgg(A, r.agg);
     for (let i = 0; i < wall.length; i++) wall[i] |= r.minuteMap[i];
-    chat = r.chat;
-    log(`  chat export: ${chat.conversations.toLocaleString()} chats from ${YEAR} read in ${((Date.now() - t1) / 1000).toFixed(1)}s`);
+    log(`  ${label}: ${r.chat.conversations.toLocaleString()} chats from ${YEAR} read in ${((Date.now() - t1) / 1000).toFixed(1)}s`);
+    return r.chat;
   } catch (e) {
-    log(`\nCouldn't read the chat export: ${e.message}`);
-    if (!totalFiles) process.exit(2);
-    log('Continuing with your Claude Code history only.');
+    log(`\nCouldn't read the ${label}: ${e.message}`);
+    log('Continuing without it.');
+    return null;
   }
 }
+const chat = addExport(CHAT, scanChatExport, 'chat export');
+// What was Claude's, counted before ChatGPT joins the totals, for the split slide.
+const claudeOnly = { prompts: A.prompts || 0, hours: Math.round(wall.reduce((n, x) => n + x, 0) / 60), days: Object.keys(A.days).filter(k => A.days[k].prompts || A.days[k].msgs).length };
+const chatgpt = addExport(GPT, scanGptExport, 'ChatGPT export');
 if (!A.prompts) noHistory();
 
 // ---------- models & value ----------
@@ -240,6 +245,7 @@ const Y0 = new Date(YEAR, 0, 1).getTime();
 for (let i = 0; i < wall.length; i++) if (wall[i]) { wallMinutes++; const k = dayKey(new Date(Y0 + i * 60000)); wallByDay[k] = (wallByDay[k] || 0) + 1; }
 const tokenDays = activeDayKeys.filter(k => A.days[k].tokens > 0).length || 1;
 const biggest = activeDayKeys.reduce((b, k) => (!b || A.days[k].prompts > A.days[b].prompts ? k : b), null);
+const isChat = s => s.entry === 'claude.ai' || s.entry === 'chatgpt';
 const sessionsMain = A.sessions.filter(s => s.prompts > 0);
 const longestSession = sessionsMain.reduce((b, s) => (!b || s.activeMin > b.activeMin ? s : b), null);
 const sortedLens = sessionsMain.map(s => s.activeMin).sort((a, b) => a - b);
@@ -366,9 +372,9 @@ const data = {
     filesTouched: A.filesTouched || 0, subagents: A.subagentsSpawned || 0, commits: A.gitCommits || 0, pushes: A.gitPushes || 0,
     webSearches: A.webSearches || 0, webFetches: A.webFetches || 0, toolCalls: toolTotal, projects: projects.length,
     versions: Object.keys(A.versions || {}).length, medianSessionMin: medianSession,
-    chats: chat?.conversations || 0, codeSessions: sessionsMain.filter(s => s.entry !== 'claude.ai').length,
+    chats: chat?.conversations || 0, codeSessions: sessionsMain.filter(s => !isChat(s)).length,
   },
-  chat,
+  chat, chatgpt, claudeOnly: chatgpt ? claudeOnly : null,
   value: { usd: Math.round(usd), perActiveDay: Math.round(perDay * 100) / 100, topPct, benchmark: 'Anthropic: about $13 per developer per active day, under $30 for 90% of users' },
   models: models.slice(0, 6),
   projects: projects.slice(0, 5).map(p => ({ name: p.name, hours: Math.round(p.minutes / 6) / 10, sessions: p.sessions, prompts: p.prompts })),
@@ -401,7 +407,7 @@ const data = {
       plans: (A.tools?.ExitPlanMode || 0) + Object.entries(A.skills || {}).reduce((n, [k, v]) => n + (/plan/i.test(k) ? v : 0), 0),
       commitSessions: (A.sessions || []).filter(x => x.commits > 0).length,
       praise: A.praise || 0, pepTalk: A.pepTalk || 0,
-      ghosted: (A.sessions || []).filter(x => x.prompts === 1 && x.activeMin <= 2 && x.entry !== 'claude.ai').length,
+      ghosted: (A.sessions || []).filter(x => x.prompts === 1 && x.activeMin <= 2 && !isChat(x)).length,
       rageSlot: (() => { const r = A.rage || [], i = r.indexOf(Math.max(0, ...r)); return r[i] > 0 ? { weekday: i / 24 | 0, hour: i % 24, count: r[i] } : null; })(),
       off: (() => {
         const worst = Object.entries(A.days || {}).sort((a, b) => (b[1].off || 0) - (a[1].off || 0))[0];
@@ -446,6 +452,7 @@ const t = data.totals;
 log('');
 log(`Done. ${t.prompts.toLocaleString()} prompts, ${t.activeHours.toLocaleString()} hours, ${t.activeDays} active days, top model ${models[0]?.name || 'n/a'}, personality ${persona.name}.`);
 if (chat) log(`Claude app: ${chat.conversations.toLocaleString()} chats, ${chat.messages.toLocaleString()} messages, ${chat.artifacts} artifacts.`);
+if (chatgpt) log(`ChatGPT: ${chatgpt.conversations.toLocaleString()} chats, ${chatgpt.messages.toLocaleString()} messages, ${chatgpt.hours} hours, top model ${chatgpt.topModel || 'n/a'}.`);
 if (data.coverage.partial) log(`Note: your Claude Code history starts ${codeFirstDay}. Claude Code deletes transcripts after 30 days unless cleanupPeriodDays is raised.`);
 console.log(htmlPath);
 

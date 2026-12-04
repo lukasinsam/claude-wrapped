@@ -1,4 +1,5 @@
-// Claude Wrapped: reads a claude.ai data export (Settings > Privacy > Export data).
+// Claude Wrapped: reads a claude.ai data export (Settings > Privacy > Export data),
+// and a ChatGPT export (Settings > Data controls > Export data), merged into the same totals.
 // Accepts the downloaded .zip, the unzipped folder, or conversations.json itself.
 // Read-only, and nothing leaves the computer.
 import fs from 'node:fs';
@@ -7,19 +8,23 @@ import zlib from 'node:zlib';
 import { GAP_CAP_MS, categorize, dayKey, inc, newAgg, scorePrompt, scoreReply } from './common.mjs';
 
 // ---------- minimal zip reader (stored and deflate entries, zip64 sizes) ----------
+// Reads only the directory and the entries asked for: a ChatGPT export is gigabytes of media around a few MB of JSON.
 function readZip(file) {
-  const buf = fs.readFileSync(file);
+  const size = fs.statSync(file).size;
+  const at = (pos, len) => { const b = Buffer.alloc(len), fd = fs.openSync(file, 'r'); try { fs.readSync(fd, b, 0, len, pos); } finally { fs.closeSync(fd); } return b; };
+  const tail = at(Math.max(0, size - 65577), Math.min(size, 65577));
   let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  for (let i = tail.length - 22; i >= 0; i--) if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   if (eocd < 0) throw new Error('not a zip file');
-  let count = buf.readUInt16LE(eocd + 10), cdOff = buf.readUInt32LE(eocd + 16);
+  let count = tail.readUInt16LE(eocd + 10), cdSize = tail.readUInt32LE(eocd + 12), cdOff = tail.readUInt32LE(eocd + 16);
   const z64 = eocd - 20;
-  if ((cdOff === 0xffffffff || count === 0xffff) && z64 >= 0 && buf.readUInt32LE(z64) === 0x07064b50) {
-    const rec = Number(buf.readBigUInt64LE(z64 + 8));
-    count = Number(buf.readBigUInt64LE(rec + 32)); cdOff = Number(buf.readBigUInt64LE(rec + 48));
+  if ((cdOff === 0xffffffff || cdSize === 0xffffffff || count === 0xffff) && z64 >= 0 && tail.readUInt32LE(z64) === 0x07064b50) {
+    const rec = at(Number(tail.readBigUInt64LE(z64 + 8)), 56);
+    count = Number(rec.readBigUInt64LE(32)); cdSize = Number(rec.readBigUInt64LE(40)); cdOff = Number(rec.readBigUInt64LE(48));
   }
+  const buf = at(cdOff, cdSize);
   const entries = new Map();
-  for (let i = 0, p = cdOff; i < count && buf.readUInt32LE(p) === 0x02014b50; i++) {
+  for (let i = 0, p = 0; i < count && p + 46 <= buf.length && buf.readUInt32LE(p) === 0x02014b50; i++) {
     const method = buf.readUInt16LE(p + 10);
     let csize = buf.readUInt32LE(p + 20), usize = buf.readUInt32LE(p + 24);
     const nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32);
@@ -39,8 +44,8 @@ function readZip(file) {
   }
   const read = name => {
     const e = entries.get(name); if (!e) return null;
-    const start = e.loc + 30 + buf.readUInt16LE(e.loc + 26) + buf.readUInt16LE(e.loc + 28);
-    const raw = buf.subarray(start, start + e.csize);
+    const h = at(e.loc, 30);
+    const raw = at(e.loc + 30 + h.readUInt16LE(26) + h.readUInt16LE(28), e.csize);
     if (e.method === 0) return raw;
     if (e.method === 8) return zlib.inflateRawSync(raw);
     throw new Error(`unsupported zip compression in ${name}`);
@@ -55,6 +60,11 @@ function findFile(dir, base, depth = 3) {
   return null;
 }
 
+function isZip(p) {
+  const head = Buffer.alloc(2), fd = fs.openSync(p, 'r'); fs.readSync(fd, head, 0, 2, 0); fs.closeSync(fd);
+  return /\.zip$/i.test(p) || head.toString('latin1') === 'PK';
+}
+
 // Returns { conversations: [...], projects: [...] | null } from a zip, folder, or json path.
 export function loadChatExport(input) {
   const p = path.resolve(input);
@@ -67,8 +77,7 @@ export function loadChatExport(input) {
     const pj = findFile(path.dirname(c), 'projects.json', 0);
     return { conversations: parse(fs.readFileSync(c), 'conversations.json'), projects: pj ? parse(fs.readFileSync(pj), 'projects.json') : null };
   }
-  const head = Buffer.alloc(2); { const fd = fs.openSync(p, 'r'); fs.readSync(fd, head, 0, 2, 0); fs.closeSync(fd); }
-  if (/\.zip$/i.test(p) || head.toString('latin1') === 'PK') {
+  if (isZip(p)) {
     const z = readZip(p);
     const cn = z.names.find(n => /(^|\/)conversations\.json$/.test(n));
     if (!cn) throw new Error('this zip has no conversations.json. Is it the claude.ai data export?');
@@ -88,12 +97,15 @@ function messageText(m) {
   return typeof m.content === 'string' ? m.content : '';
 }
 
-const CHAT_PROJECT = 'Claude app chats';
-
-// Turns the export into the same aggregate shape the Claude Code scanner produces, plus a chat summary.
 export function scanChatExport(input, year) {
   const { conversations, projects } = loadChatExport(input);
   const list = Array.isArray(conversations) ? conversations : Array.isArray(conversations?.conversations) ? conversations.conversations : [conversations];
+  return scanConversations(list, projects, year, 'Claude app chats', 'claude.ai', 'the Claude app');
+}
+
+// Turns chats into the same aggregate shape the Claude Code scanner produces, plus a chat summary.
+// project and entry label the sessions; where is how the first-prompt slide names the place.
+function scanConversations(list, projects, year, project, entry, where) {
   const A = newAgg();
   const YEAR_START = new Date(year, 0, 1).getTime();
   const minuteMap = new Uint8Array(367 * 1440);
@@ -141,10 +153,10 @@ export function scanChatExport(input, year) {
         if (!text) continue;
         A.prompts++; S.prompts++; day(dk).prompts++;
         A.hours[d.getHours()]++; A.weekdays[d.getDay()]++;
-        inc(A.entrypoints, 'claude.ai');
+        inc(A.entrypoints, entry);
         const words = scorePrompt(A, text, ts);
         if (S.textPrompts < 3) { S.text += ' ' + text.slice(0, 1500); S.textPrompts++; }
-        if (!A.firstPrompt || ts < A.firstPrompt.ts) A.firstPrompt = { ts, text: text.replace(/\s+/g, ' ').slice(0, 160), project: 'the Claude app' };
+        if (!A.firstPrompt || ts < A.firstPrompt.ts) A.firstPrompt = { ts, text: text.replace(/\s+/g, ' ').slice(0, 160), project: where };
         if (!A.longestPrompt || words > A.longestPrompt.words) A.longestPrompt = { ts, words };
       }
     }
@@ -154,12 +166,73 @@ export function scanChatExport(input, year) {
     if (!chat.longest || msgs.length > chat.longest.messages)
       chat.longest = { name: String(conv.name || '').trim().slice(0, 80) || 'Untitled chat', messages: msgs.length, date: dayKey(new Date(S.start)) };
     A.sessions.push({
-      project: CHAT_PROJECT, cwd: null, start: S.start, end: S.end, activeMin: Math.round(S.activeMs / 60000),
-      prompts: S.prompts, msgs: S.msgs, tokens: 0, entry: 'claude.ai', cat: categorize(S.text), weekday: new Date(S.start).getDay(),
+      project, cwd: null, start: S.start, end: S.end, activeMin: Math.round(S.activeMs / 60000),
+      prompts: S.prompts, msgs: S.msgs, tokens: 0, entry, cat: categorize(S.text), weekday: new Date(S.start).getDay(),
     });
   }
   const dayKeys = Object.keys(A.days).sort();
   chat.firstDay = dayKeys[0] || null; chat.lastDay = dayKeys.at(-1) || null;
   if (Array.isArray(projects)) chat.projects = projects.filter(p => !p?.created_at || new Date(p.created_at).getFullYear() === year).length;
   return { agg: A, minuteMap, chat, seen };
+}
+
+// ---------- ChatGPT export ----------
+// conversations.json in older exports, conversations-000.json, -001.json ... in newer ones.
+const GPT_FILE = /^conversations(-\d+)?\.json$/;
+function gptFiles(input) {
+  const p = path.resolve(input);
+  if (!fs.existsSync(p)) throw new Error(`can't find ${p}`);
+  if (fs.statSync(p).isDirectory()) {
+    const find = (dir, depth) => {
+      const ents = fs.readdirSync(dir, { withFileTypes: true });
+      const hit = ents.filter(e => e.isFile() && GPT_FILE.test(e.name)).map(e => e.name).sort();
+      if (hit.length) return hit.map(n => ({ name: n, buf: fs.readFileSync(path.join(dir, n)) }));
+      if (depth > 0) for (const e of ents) if (e.isDirectory()) { const f = find(path.join(dir, e.name), depth - 1); if (f) return f; }
+      return null;
+    };
+    const f = find(p, 2);
+    if (!f) throw new Error(`no conversations.json inside ${p}`);
+    return f;
+  }
+  if (isZip(p)) {
+    const z = readZip(p);
+    const names = z.names.filter(n => GPT_FILE.test(n.split('/').pop())).sort();
+    if (!names.length) throw new Error('this zip has no conversations.json. Is it the ChatGPT data export?');
+    return names.map(n => ({ name: n, buf: z.read(n) }));
+  }
+  return [{ name: path.basename(p), buf: fs.readFileSync(p) }];
+}
+
+const prettyGpt = s => s.replace(/^gpt-/, 'GPT-').replace(/(\d)-(\d)/, '$1.$2').replace(/-([a-z])/g, (_, c) => ' ' + c.toUpperCase());
+
+// Reshapes ChatGPT conversations into the claude.ai message shape, so both go through the same scoring.
+export function scanGptExport(input, year) {
+  const list = [];
+  for (const { name, buf } of gptFiles(input)) {
+    let convs; try { convs = JSON.parse(buf.toString('utf8')); } catch (e) { throw new Error(`${name} isn't valid JSON (${e.message})`); }
+    for (const conv of Array.isArray(convs) ? convs : []) {
+      if (!conv?.mapping || typeof conv.mapping !== 'object') continue; // deleted chats export as {}
+      // The mapping is a tree with every regenerated branch; hidden, system, tool and reasoning nodes are not messages.
+      const chat_messages = [];
+      for (const n of Object.values(conv.mapping)) {
+        const m = n?.message, role = m?.author?.role, type = m?.content?.content_type;
+        if ((role !== 'user' && role !== 'assistant') || (type !== 'text' && type !== 'multimodal_text') || m.metadata?.is_visually_hidden_from_conversation) continue;
+        const parts = Array.isArray(m.content.parts) ? m.content.parts : [];
+        const ts = Math.round((m.create_time || conv.create_time || 0) * 1000);
+        if (!ts || !parts.some(p => typeof p !== 'string' || p.trim())) continue;
+        const slug = m.metadata?.model_slug;
+        chat_messages.push({
+          sender: role === 'user' ? 'human' : 'assistant', created_at: new Date(ts).toISOString(),
+          text: parts.filter(p => typeof p === 'string').join('\n'), files: parts.filter(p => typeof p !== 'string'),
+          model: role === 'assistant' && typeof slug === 'string' ? prettyGpt(slug) : undefined,
+        });
+      }
+      list.push({ name: conv.title, chat_messages });
+    }
+  }
+  const r = scanConversations(list, null, year, 'ChatGPT', 'chatgpt', 'ChatGPT');
+  const top = Object.entries(r.agg.models).sort((a, b) => b[1].msgs - a[1].msgs)[0];
+  Object.assign(r.chat, { prompts: r.agg.prompts, activeDays: Object.keys(r.agg.days).length,
+    hours: Math.round(r.minuteMap.reduce((a, b) => a + b, 0) / 60), topModel: top ? top[0] : null });
+  return r;
 }

@@ -89,7 +89,7 @@ You can also run it without Claude:
 node ~/.claude/skills/claude-wrapped/scripts/wrapped.mjs --roast --hate
 ```
 
-Options: `--roast`, `--hate`, `--year 2025`, `--name Alex`, `--chat <export zip>`, `--out <folder>`, `--no-open`.
+Options: `--roast`, `--hate`, `--year 2025`, `--name Alex`, `--chat <export zip>`, `--chatgpt <export zip>`, `--out <folder>`, `--no-open`.
 
 The pages are saved to `~/claude-wrapped/` as `claude-wrapped-<year>.html`, `claude-roast-<year>.html` and `claude-hate-<year>.html`. Each is one file, so you can open it again any time.
 
@@ -104,6 +104,17 @@ Your Claude Code history is on your computer, but your Claude app chats live on 
 You don't need to unzip it. On Team and Enterprise plans an owner may need to allow exports first. If you only use the Claude app, you still run this from Claude Code.
 
 The export format isn't published, so if your export reads as zero chats, the script prints what it found. Please open an issue with that output (not your chats).
+
+## Use ChatGPT too?
+
+Add your ChatGPT export and those chats join the story: your hours, prompts, days, streak, receipts and hall of shame then count Claude and ChatGPT together. A "Claude and ChatGPT" slide shows the split: prompts, hours, days and top model for each. The roast gets a "Loyalty" slide, and the performance review a one-star "Loyalty" section.
+
+Most slides still say "with Claude", so with a ChatGPT export read those numbers as "with AI". Cost and top-percent stay Claude Code only.
+
+1. On chatgpt.com, go to Settings > Data controls and click "Export data". OpenAI emails you a download link.
+2. Run `/claude-wrapped` and tell Claude where the zip is, or pass `--chatgpt <export zip>` yourself.
+
+You don't need to unzip it, however big it is: only the chat files inside are read.
 
 ## Privacy
 
