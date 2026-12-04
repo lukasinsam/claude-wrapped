@@ -399,6 +399,13 @@ add({ id: 'hours', theme: 'pink', dur: 8000, energy: 3, cue: 'impact', html: () 
 {
   const novels = (T.claudeWords || 0) / 80000;
   const nBooks = Math.max(1, Math.min(36, Math.round(novels)));
+  // Commonly cited word counts, rounded. The biggest book the words fill at least twice is the one named.
+  const BOOKS = [['Harry Potter, all seven books', 1084000], ['The Bible (King James)', 783000], ['War and Peace', 587000], ['The Lord of the Rings', 480000],
+    ['Moby-Dick', 210000], ['Pride and Prejudice', 122000], ['The Hobbit', 95000], ['1984', 89000], ['The Great Gatsby', 47000]];
+  const xOf = b => (r => r >= 10 ? Math.round(r) : Math.round(r * 10) / 10)((T.claudeWords || 0) / b[1]);
+  const book = BOOKS.slice(2).find(b => T.claudeWords >= 2 * b[1]) || (T.claudeWords >= 47000 ? BOOKS.at(-1) : null);
+  const times = book ? xOf(book) : 0;
+  const shelf = BOOKS.filter(b => T.claudeWords >= b[1]), shelfWords = BOOKS.reduce((a, b) => a + b[1], 0);
   const bookColors = ['#161412','#E2653A','#6C4BFF','#FFF6EA','#FF7AB8','#C8F43A','#0F3B2D'];
   add({ id: 'words', theme: 'sky', dur: 8500, energy: 3, html: () => `
     ${shapes([{k:'circle',x:-14,y:42,w:30,c:'#FFF6EA',o:.55}])}
@@ -408,7 +415,16 @@ add({ id: 'hours', theme: 'pink', dur: 8000, energy: 3, cue: 'impact', html: () 
       <div class="h2 a mt2" style="--d:1.2s">Claude wrote back ${short(T.claudeWords)} words.</div>
       <div class="spacer"></div>
       <div class="books">${Array.from({ length: nBooks }, (_, i) => `<i style="height:${(nBooks > 18 ? 12 : 18) + (i*37)%(nBooks > 18 ? 8 : 14)}cqw;background:${bookColors[i % bookColors.length]};--d:${(1.8 + i*0.06).toFixed(2)}s"></i>`).join('')}</div>
-      <div class="h3 a mt2" style="--d:2.4s">${novels >= 1 ? `That's about ${fmt(Math.round(novels))} novel${Math.round(novels) === 1 ? '' : 's'} worth of words.` : `That's ${fmt(T.claudeWords)} words, written just for you.`}</div>
+      <div class="h3 a mt2" style="--d:2.4s">${book ? `That's "${book[0]}" ${times === 1 ? 'once' : `${times >= 10 ? fmt(times) : times} times`} over.` : `That's ${fmt(T.claudeWords)} words, written just for you.`}</div>
+    </div>` });
+  // 7b. The reading list: the same words measured against famous books.
+  if (shelf.length >= 3) add({ id: 'books', theme: 'cream', dur: 10000, energy: 2, html: () => `
+    <div class="content">
+      <div class="kicker a" style="--d:.1s">Your reading list</div>
+      <div class="h2 a mt1" style="--d:.2s">${short(T.claudeWords)} words of replies. Instead, you could have read:</div>
+      <div class="a mt2" style="--d:.6s">${shelf.map((b, i) => `<div class="slideL" style="--d:${(.7 + i * .12).toFixed(2)}s;display:flex;justify-content:space-between;align-items:baseline;gap:4cqw;padding:1.3cqw 0;border-bottom:.3cqw dotted currentColor;font:500 3.3cqw/1.3 var(--mono)"><span>${esc(b[0])}</span><b style="white-space:nowrap">${xOf(b) >= 10 ? fmt(xOf(b)) : xOf(b)}&times;</b></div>`).join('')}</div>
+      <div class="spacer"></div>
+      ${T.claudeWords >= shelfWords ? `<div class="h3 a" style="--d:2.2s">Or every book on this list, ${xOf([0, shelfWords])} times over.</div>` : ''}
     </div>` });
 }
 
